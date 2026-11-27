@@ -7,6 +7,7 @@ import { SITE_TITLE } from '../consts';
 import variables from '../assets/cartogram/variables.json';
 import monterrey from '../assets/monterrey-cartogram/metrics.json';
 import monterreyVars from '../assets/monterrey-cartogram/variables.json';
+import licitaciones from '../data/licitaciones.json';
 
 const posts = (await getCollection('blog'))
 	.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
@@ -186,6 +187,22 @@ const posts = (await getCollection('blog'))
 						<span class="tag">Empty homes</span>
 						<span class="tag">Flow-based cartogram</span>
 						<span class="tag">D3.js</span>
+					</div>
+				</a>
+
+				<a href="/licitaciones" class="project-card featured">
+					<p class="card-label">Experiment</p>
+					<p class="card-title">Licitaciones públicas abiertas</p>
+					<p class="card-desc">
+						The public tenders open on Compras MX, Mexico's procurement platform, on one page and in Spanish:
+						<span class="card-highlight">{licitaciones.items.length.toLocaleString('en-US')} procedures</span> at the
+						last refresh of its open data, searchable by what you sell, by state and by kind, soonest closing first.
+						Not an official site.
+					</p>
+					<div class="card-tags">
+						<span class="tag">Open data</span>
+						<span class="tag">Compras MX</span>
+						<span class="tag">Public procurement</span>
 					</div>
 				</a>
 

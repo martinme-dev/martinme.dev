@@ -21,6 +21,7 @@ export async function GET(context) {
 		[
 			`- [Mexico population cartogram](${url('cartogram/')}): Interactive map of Mexico's municipios, sized by 2020 census population and colored by census rates.`,
 			`- [Monterrey cartogram](${url('monterrey/')}): Metro Monterrey's urban census tracts, morphing from the land into its people and its empty homes (INEGI 2020 census). In Spanish: ${url('monterrey/es/')}`,
+			`- [Licitaciones públicas abiertas en México](${url('licitaciones/')}): The public tenders open on Compras MX, Mexico's procurement platform, from its open data, searchable by keyword, state and kind. In Spanish. Not an official site.`,
 		].join('\n'),
 		'## Optional',
 		[

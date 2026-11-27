@@ -1,0 +1,588 @@
+---
+import BaseHead from '../components/BaseHead.astro';
+import Footer from '../components/Footer.astro';
+import Header from '../components/Header.astro';
+import data from '../data/licitaciones.json';
+import { dateLabel, isRecent, titled } from '../licitaciones';
+
+// Everything here is computed at build time from src/data/licitaciones.json, which
+// scripts/licitaciones/build.py writes from Compras MX's open data. Without JavaScript the page
+// is one long list, soonest closing first. The script at the bottom adds the search.
+type Item = {
+	id: string;
+	title: string;
+	desc?: string;
+	inst: string;
+	sigla?: string;
+	unit: string;
+	state: string;
+	proc: string;
+	kind: string;
+	scope: string;
+	published: string;
+	clarify?: string;
+	closes: string;
+	url: string;
+};
+const items = data.items as Item[];
+const asOf = Date.parse(data.as_of);
+// The build stamps the date in central Mexico's time, so its first four digits are the year there.
+const year = Number(data.as_of.slice(0, 4));
+const dated = dateLabel(asOf);
+const fmt = (n: number) => n.toLocaleString('en-US');
+const tally = (key: 'state' | 'kind') => {
+	const counts = new Map<string, number>();
+	for (const item of items) if (item[key]) counts.set(item[key], (counts.get(item[key]) ?? 0) + 1);
+	return [...counts];
+};
+const states = tally('state').sort((a, b) => a[0].localeCompare(b[0], 'es'));
+const kinds = tally('kind').sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es'));
+const tenders = items.filter((item) => item.proc.startsWith('LICITACIÓN')).length;
+const invitations = items.length - tenders;
+const recent = (item: Item) => isRecent(Date.parse(item.published), asOf);
+const fresh = items.filter(recent).length;
+
+const description = `${fmt(items.length)} licitaciones e invitaciones abiertas en Compras MX al ${dated}. Busca por lo que vendes, por estado y por tipo. Datos abiertos; sitio no oficial.`;
+const dataset = {
+	'@context': 'https://schema.org',
+	'@type': 'Dataset',
+	name: 'Licitaciones e invitaciones abiertas en Compras MX',
+	description:
+		'Procedimientos de contratación pública que siguen abiertos en Compras MX, tomados de sus datos abiertos «Expedientes publicados en Compras MX».',
+	url: new URL('/licitaciones/', Astro.site).href,
+	inLanguage: 'es-MX',
+	spatialCoverage: 'México',
+	dateModified: data.as_of,
+	isBasedOn: data.source.page,
+	creator: { '@type': 'Person', name: 'Martin Morales Estrada', url: new URL('/', Astro.site).href },
+};
+---
+
+<!doctype html>
+<html lang="es">
+	<head>
+		<BaseHead
+			title="Licitaciones públicas abiertas en Compras MX, por giro y estado"
+			description={description}
+			keywords="licitaciones públicas, licitaciones abiertas, convocatorias, Compras MX, CompraNet, proveedores de gobierno, México"
+		/>
+		<script type="application/ld+json" set:html={JSON.stringify(dataset)} />
+		<style is:global>
+			.licitaciones {
+				--mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+				--soft: rgba(255, 255, 255, 0.62);
+				max-width: 44em;
+				margin: 0 auto;
+				padding: 2.5em 0 1.5em;
+			}
+			.licitaciones .skip {
+				position: absolute;
+				left: -999em;
+			}
+			.licitaciones .skip:focus {
+				position: static;
+				display: inline-block;
+				margin-bottom: 1em;
+				color: var(--accent);
+			}
+			.licitaciones .hero h1 {
+				font-size: 2.4em;
+				font-weight: 650;
+				letter-spacing: -0.025em;
+				line-height: 1.08;
+				margin: 0;
+			}
+			.licitaciones .hero .role {
+				font-family: var(--mono);
+				font-size: 0.7em;
+				letter-spacing: 0.04em;
+				color: var(--soft);
+				margin: 1em 0 0;
+			}
+			.licitaciones .hero .role .sep {
+				color: var(--accent);
+				margin: 0 0.6em;
+			}
+			.licitaciones .intro {
+				font-size: 0.85em;
+				line-height: 1.5;
+				color: rgba(255, 255, 255, 0.8);
+				margin: 1em 0 0;
+			}
+			.licitaciones .intro a,
+			.licitaciones .notes a {
+				color: var(--accent);
+			}
+			.licitaciones .stale {
+				margin: 1.6em 0 0;
+				padding: 0.8em 1em;
+				border: 1px solid var(--accent);
+				border-radius: 10px;
+				font-size: 0.85em;
+				color: var(--accent-light);
+			}
+
+			.licitaciones .search {
+				display: grid;
+				grid-template-columns: 1fr 1fr;
+				gap: 0.6em;
+				margin-top: 1.6em;
+				color-scheme: dark;
+			}
+			.licitaciones .search[hidden] {
+				display: none;
+			}
+			.licitaciones .search > label,
+			.licitaciones .search > p {
+				grid-column: 1 / -1;
+				margin: 0;
+			}
+			.licitaciones .search > label:not(.check) {
+				font-family: var(--mono);
+				font-size: 0.68em;
+				letter-spacing: 0.12em;
+				text-transform: uppercase;
+				color: var(--soft);
+			}
+			.licitaciones .search input[type='search'],
+			.licitaciones .search select {
+				font: inherit;
+				font-size: 0.9em;
+				width: 100%;
+				min-width: 0;
+				padding: 0.6em 0.8em;
+				color: #ffffff;
+				background: rgba(3, 6, 15, 0.92);
+				border: 1px solid rgba(160, 185, 230, 0.5);
+				border-radius: 10px;
+			}
+			.licitaciones .search input[type='search'] {
+				grid-column: 1 / -1;
+				font-size: 1.05em;
+			}
+			.licitaciones .search input::placeholder {
+				color: var(--soft);
+				opacity: 1;
+			}
+			.licitaciones .search input:focus-visible,
+			.licitaciones .search select:focus-visible {
+				outline: 2px solid var(--accent);
+				outline-offset: 1px;
+			}
+			.licitaciones .search .hint,
+			.licitaciones .legend {
+				font-size: 0.74em;
+				line-height: 1.45;
+				color: var(--soft);
+			}
+			.licitaciones .search .check {
+				display: flex;
+				align-items: center;
+				gap: 0.6em;
+				font-size: 0.82em;
+				color: rgba(255, 255, 255, 0.85);
+				padding: 0.35em 0;
+			}
+			.licitaciones .search .check input {
+				width: 1.15em;
+				height: 1.15em;
+				accent-color: var(--accent);
+			}
+			.licitaciones .count {
+				font-family: var(--mono);
+				font-size: 0.68em;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+				color: var(--soft);
+				margin: 1.6em 0 0;
+			}
+			.licitaciones .legend {
+				margin: 0.5em 0 0;
+			}
+			.licitaciones .legend[hidden] {
+				display: none;
+			}
+
+			.licitaciones .list {
+				list-style: none;
+				margin: 1em 0 0;
+				padding: 0;
+				border-top: 1px solid rgba(255, 255, 255, 0.12);
+			}
+			.licitaciones .lic {
+				padding: 1.1em 0 1.2em;
+				border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+				content-visibility: auto;
+				contain-intrinsic-size: auto 11em;
+			}
+			.licitaciones .lic[hidden],
+			.licitaciones .lic [hidden] {
+				display: none;
+			}
+			.licitaciones .lic p,
+			.licitaciones .lic h3 {
+				margin: 0;
+			}
+			.licitaciones .lic .when {
+				font-family: var(--mono);
+				font-size: 0.68em;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+				color: rgba(255, 255, 255, 0.7);
+			}
+			.licitaciones .lic .when .left:not(:empty)::after {
+				content: '·';
+				content: '·' / '';
+				color: var(--accent);
+				margin: 0 0.6em;
+			}
+			.licitaciones .lic.soon .when .left {
+				color: var(--accent);
+			}
+			.licitaciones .lic .new {
+				margin-left: 0.9em;
+				padding: 0.1em 0.5em;
+				border: 1px solid var(--accent);
+				border-radius: 4px;
+				color: var(--accent);
+			}
+			.licitaciones .lic h3 {
+				font-size: 0.95em;
+				font-weight: 600;
+				line-height: 1.3;
+				color: #ffffff;
+				margin-top: 0.45em;
+			}
+			.licitaciones .lic .desc {
+				font-size: 0.74em;
+				line-height: 1.45;
+				color: var(--soft);
+				margin-top: 0.45em;
+				display: -webkit-box;
+				-webkit-box-orient: vertical;
+				-webkit-line-clamp: 3;
+				line-clamp: 3;
+				overflow: hidden;
+			}
+			.licitaciones .lic .who {
+				font-size: 0.78em;
+				line-height: 1.4;
+				color: rgba(255, 255, 255, 0.8);
+				margin-top: 0.6em;
+			}
+			.licitaciones .lic .tags,
+			.licitaciones .lic .extra,
+			.licitaciones .lic .foot {
+				font-family: var(--mono);
+				font-size: 0.62em;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+				color: var(--soft);
+				margin-top: 0.55em;
+			}
+			.licitaciones .lic .extra {
+				color: rgba(255, 255, 255, 0.8);
+			}
+			.licitaciones .lic .tags span + span::before,
+			.licitaciones .lic .foot span + span::before,
+			.licitaciones .lic .foot span + a::before {
+				content: '·';
+				content: '·' / '';
+				display: inline-block;
+				color: rgba(255, 255, 255, 0.4);
+				margin: 0 0.5em 0 0.2em;
+			}
+			.licitaciones .lic .foot a {
+				display: inline-block;
+				padding: 0.6em 0;
+				color: var(--accent);
+				text-decoration: underline;
+				text-underline-offset: 0.2em;
+			}
+
+			.licitaciones .notes {
+				margin-top: 3em;
+				font-size: 0.82em;
+				line-height: 1.55;
+				color: rgba(255, 255, 255, 0.78);
+			}
+			.licitaciones .notes h2 {
+				font-family: var(--mono);
+				font-size: 0.82em;
+				font-weight: 400;
+				letter-spacing: 0.12em;
+				text-transform: uppercase;
+				color: var(--soft);
+				padding-bottom: 0.8em;
+				margin: 0 0 1.2em;
+				border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+			}
+			.licitaciones .notes p {
+				margin: 0 0 0.9em;
+			}
+			.licitaciones .notes strong {
+				color: #ffffff;
+				font-weight: 600;
+			}
+
+			@media (max-width: 720px) {
+				.licitaciones .hero h1 {
+					font-size: 1.8em;
+				}
+				.licitaciones .search {
+					grid-template-columns: 1fr;
+				}
+			}
+		</style>
+	</head>
+
+	<body>
+		<div lang="en"><Header /></div>
+		<main>
+			<div class="glass-card">
+				<div class="licitaciones">
+					<a class="skip" href="#notas">Saltar la lista e ir a las notas</a>
+					<div class="hero">
+						<h1>Licitaciones públicas abiertas en México</h1>
+						<p class="role">
+							{fmt(items.length)} abiertas al <time datetime={data.as_of}>{dated}</time><span class="sep" aria-hidden="true">·</span>datos de Compras MX<span class="sep" aria-hidden="true">·</span>sitio no oficial
+						</p>
+						<p class="intro">
+							Los concursos del gobierno que siguen abiertos, para buscar por lo que vendes. Hecho por
+							<a href="/about">Martin Morales</a> con los datos abiertos de Compras MX (antes CompraNet). Es gratis,
+							no pide registro y no es un sitio oficial.
+						</p>
+					</div>
+
+					<p class="stale" id="aviso" hidden></p>
+
+					<form class="search" id="buscador" role="search" hidden>
+						<label for="q">¿Qué vendes?</label>
+						<input
+							id="q"
+							name="q"
+							type="search"
+							placeholder="Ej.: limpieza, cómputo, pavimentación"
+							autocomplete="off"
+							spellcheck="false"
+							aria-describedby="pista"
+						/>
+						<p class="hint" id="pista">
+							Busca por palabra o por una parte de ella: «limpi» encuentra limpieza y limpiadores. Con dos palabras,
+							deben aparecer las dos.
+						</p>
+						<label for="estado" class="sr-only">Estado</label>
+						<select id="estado" name="estado">
+							<option value="">Todos los estados</option>
+							{states.map(([name, n]) => <option value={name}>{name} ({n})</option>)}
+						</select>
+						<label for="tipo" class="sr-only">Tipo de contratación</label>
+						<select id="tipo" name="tipo">
+							<option value="">Todos los tipos</option>
+							{kinds.map(([name, n]) => <option value={name}>{name} ({n})</option>)}
+						</select>
+						<label class="check" for="nuevas">
+							<input id="nuevas" name="nuevas" type="checkbox" />
+							Solo las nuevas ({fmt(fresh)}): publicadas en los dos días previos al {dated}
+						</label>
+					</form>
+					<script is:inline>
+						document.getElementById('buscador').hidden = false;
+					</script>
+
+					<h2 class="sr-only">Procedimientos abiertos</h2>
+					<p class="count" id="cuenta" role="status">
+						{fmt(items.length)} procedimientos, del que cierra primero al que cierra al último
+					</p>
+					<p class="legend">
+						«Cierra» es la fecha límite para participar: el acto de presentación y apertura de proposiciones. Las
+						horas son del centro de México.
+					</p>
+					<p class="legend" id="guardar" hidden>
+						Para repetir esta búsqueda otro día, guarda esta página en tus favoritos: la dirección ya la lleva.
+					</p>
+
+					<ol class="list" id="lista" data-as-of={asOf}>
+						{
+							items.map((item) => {
+								const shown = titled(item.title, item.desc);
+								const clarify = item.clarify ? Date.parse(item.clarify) : 0;
+								return (
+									<li
+										class="lic"
+										data-closes={Date.parse(item.closes)}
+										data-state={item.state}
+										data-kind={item.kind}
+										data-new={recent(item) ? '1' : undefined}
+									>
+										<p class="when">
+											<span class="left" />
+											<time datetime={item.closes}>Cierra el {dateLabel(Date.parse(item.closes), year)}</time>
+											{recent(item) && <span class="new">Nueva</span>}
+										</p>
+										<h3 data-s>{shown.title}</h3>
+										{shown.desc && <p class="desc" data-s>{shown.desc}</p>}
+										<p class="who" data-s>
+											{item.inst}
+											{item.sigla && ` (${item.sigla})`} · {item.unit}
+										</p>
+										<p class="tags" data-s>
+											{[item.state, item.proc, item.kind, item.scope].filter(Boolean).map((tag) => (
+												<>
+													<span>{tag}</span>{' '}
+												</>
+											))}
+										</p>
+										{clarify > asOf && (
+											<p class="extra" data-clarify={clarify}>
+												Junta de aclaraciones: <time datetime={item.clarify}>{dateLabel(clarify, year)}</time>
+											</p>
+										)}
+										<p class="foot">
+											<span>Publicada el {dateLabel(Date.parse(item.published), year)}</span>
+											<span data-s>{item.id}</span>
+											{shown.code && shown.code !== item.id && <span data-s>{shown.code}</span>}
+											<a href={item.url} target="_blank" rel="noopener noreferrer">
+												Ver el anuncio oficial<span class="sr-only"> de {item.id}</span>
+											</a>
+										</p>
+									</li>
+								);
+							})
+						}
+					</ol>
+
+					<section class="notes" id="notas">
+						<h2>De dónde salen estos datos</h2>
+						<p>
+							<strong>La fuente.</strong> Los datos abiertos de Compras MX, la plataforma de contrataciones del Gobierno
+							de México (Secretaría Anticorrupción y Buen Gobierno), que antes se llamaba CompraNet. El archivo es
+							«{data.source.name}», descargado de
+							<a href={data.source.page} target="_blank" rel="noopener noreferrer">comprasmx.buengobierno.gob.mx/datos-abiertos</a>.
+							Su registro más reciente es del {dated}.
+						</p>
+						<p>
+							<strong>Qué incluye.</strong> Al {dated}: {fmt(tenders)} licitaciones públicas y {fmt(invitations)}
+							invitaciones a cuando menos tres personas, federales y de los estados y municipios que publican en Compras
+							MX. Aparecen las que siguen abiertas según su estatus y cuya presentación y apertura de proposiciones
+							todavía no llega. No incluye las adjudicaciones directas, ni los concursos que un estado o municipio
+							publica solo en su propio portal.
+						</p>
+						<p>
+							<strong>Tres términos.</strong> En una «invitación a cuando menos tres personas», la dependencia invita a
+							los proveedores que participan y publica la invitación en Compras MX. «Nacional» quiere decir que solo
+							participan personas de nacionalidad mexicana. «Internacional bajo la cobertura de tratados», que también
+							participan proveedores de países con un tratado de libre comercio que cubre las compras de gobierno (Ley
+							de Adquisiciones, artículos 39 y 56).
+						</p>
+						<p>
+							<strong>Sitio no oficial.</strong> Esta página no es de Compras MX ni la sustituye. Las fechas y los
+							requisitos pueden cambiar: antes de participar, confírmalos en el anuncio oficial de cada procedimiento.
+						</p>
+						<p>
+							<strong>Correcciones y comentarios.</strong> Si ves un error, si te sirvió o si le falta algo, escríbeme a
+							<a href="mailto:martin@martinme.dev">martin@martinme.dev</a>.
+						</p>
+					</section>
+				</div>
+			</div>
+		</main>
+		<div lang="en"><Footer /></div>
+		<script>
+			import {
+				STALE_AFTER,
+				closesIn,
+				dataAge,
+				fold,
+				pick,
+				readQuery,
+				resultsLabel,
+				shows,
+				words,
+				writeQuery,
+				type Row,
+			} from '../licitaciones';
+
+			const list = document.getElementById('lista') as HTMLElement;
+			const form = document.getElementById('buscador') as HTMLFormElement;
+			const q = document.getElementById('q') as HTMLInputElement;
+			const estado = document.getElementById('estado') as HTMLSelectElement;
+			const tipo = document.getElementById('tipo') as HTMLSelectElement;
+			const nuevas = document.getElementById('nuevas') as HTMLInputElement;
+			const count = document.getElementById('cuenta') as HTMLElement;
+			const notice = document.getElementById('aviso') as HTMLElement;
+			const save = document.getElementById('guardar') as HTMLElement;
+			const items = [...list.children] as HTMLElement[];
+
+			const rows: Row[] = items.map((item) => ({
+				text: '',
+				state: item.dataset.state ?? '',
+				kind: item.dataset.kind ?? '',
+				closes: Number(item.dataset.closes),
+				recent: 'new' in item.dataset,
+			}));
+
+			// What can be searched in each row: its title, description, institution, tags and number.
+			// Read on the first search, so a visitor who only scrolls doesn't pay for it.
+			let indexed = false;
+			function index() {
+				if (indexed) return;
+				items.forEach((item, i) => {
+					rows[i].text = fold([...item.querySelectorAll('[data-s]')].map((part) => part.textContent).join(' '));
+				});
+				indexed = true;
+			}
+
+			function apply() {
+				const now = Date.now();
+				const search = { q: q.value, state: estado.value, kind: tipo.value, recent: nuevas.checked };
+				const filter = { ...search, words: words(search.q) };
+				if (filter.words.length) index();
+				let shown = 0;
+				items.forEach((item, i) => {
+					const on = shows(rows[i], filter, now);
+					item.hidden = !on;
+					if (on) shown += 1;
+				});
+				count.textContent = resultsLabel(shown);
+				const address = writeQuery(search);
+				history.replaceState(null, '', address || location.pathname);
+				save.hidden = !address;
+			}
+
+			// Typing waits a moment, so a fast typist doesn't filter on every key.
+			let waiting = 0;
+			function soon() {
+				window.clearTimeout(waiting);
+				waiting = window.setTimeout(apply, 150);
+			}
+
+			const now = Date.now();
+			items.forEach((item, i) => {
+				const left = closesIn(rows[i].closes, now);
+				(item.querySelector('.left') as HTMLElement).textContent = left;
+				item.classList.toggle('soon', left === 'Cierra hoy' || left === 'Cierra mañana');
+				const time = item.querySelector('.when time') as HTMLElement;
+				time.textContent = (time.textContent ?? '').replace('Cierra el ', '');
+				const meeting = item.querySelector('[data-clarify]') as HTMLElement | null;
+				if (meeting && Number(meeting.dataset.clarify) <= now) meeting.hidden = true;
+			});
+
+			const days = dataAge(Number(list.dataset.asOf), now);
+			if (days > STALE_AFTER) {
+				notice.textContent = `El registro más reciente de estos datos es de hace ${days} días. Puede haber licitaciones nuevas que no aparecen aquí: confirma en Compras MX.`;
+				notice.hidden = false;
+			}
+
+			const start = readQuery(location.search);
+			const options = (select: HTMLSelectElement) => [...select.options].map((option) => option.value);
+			if (!q.value) q.value = start.q;
+			estado.value = pick(start.state, options(estado));
+			tipo.value = pick(start.kind, options(tipo));
+			nuevas.checked = start.recent;
+			form.addEventListener('submit', (event) => event.preventDefault());
+			form.addEventListener('input', soon);
+			apply();
+		</script>
+	</body>
+</html>
