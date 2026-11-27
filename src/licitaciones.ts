@@ -59,7 +59,11 @@ export function titled(title: string, desc?: string): { title: string; desc?: st
 	if (!desc) return { title };
 	if (!/\p{L}{3}/u.test(title)) return { title: desc, code: title };
 	if (!desc.startsWith(title)) return { title, desc };
-	const more = desc.slice(title.length).replace(/^[\s.,;:-]+/, '');
+	// The platform cuts a title at 80 characters, sometimes inside a word. Then start at that word.
+	const letter = /[\p{L}\p{N}]/u;
+	const inside = letter.test(title.at(-1) ?? '') && letter.test(desc[title.length] ?? '');
+	const from = inside ? desc.lastIndexOf(' ', title.length) + 1 : title.length;
+	const more = desc.slice(from).replace(/^[\s.,;:-]+/, '');
 	return more ? { title, desc: `… ${more}` } : { title };
 }
 

@@ -155,6 +155,22 @@ describe('titled', () => {
 		});
 	});
 
+	it('starts at a whole word when the title was cut in the middle of one', () => {
+		const cut = 'SERVICIO DE REPRODUCCIONES Y FOTOCO';
+		assert.deepEqual(titled(cut, 'SERVICIO DE REPRODUCCIONES Y FOTOCOPIADO DEL ÓRGANO'), {
+			title: cut,
+			desc: '… FOTOCOPIADO DEL ÓRGANO',
+		});
+	});
+
+	it('starts at a whole number when the title was cut in the middle of one', () => {
+		assert.deepEqual(titled('TUBO DE 10', 'TUBO DE 100 MM DE DIÁMETRO'), { title: 'TUBO DE 10', desc: '… 100 MM DE DIÁMETRO' });
+	});
+
+	it('shows the whole description when the title is the start of its first word', () => {
+		assert.deepEqual(titled('FOTOCO', 'FOTOCOPIADO DEL ÓRGANO'), { title: 'FOTOCO', desc: '… FOTOCOPIADO DEL ÓRGANO' });
+	});
+
 	it('drops a description that adds nothing but a full stop', () => {
 		assert.deepEqual(titled('SERVICIO DE LIMPIEZA', 'SERVICIO DE LIMPIEZA.'), { title: 'SERVICIO DE LIMPIEZA' });
 	});
