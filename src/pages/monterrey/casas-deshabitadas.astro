@@ -1,0 +1,844 @@
+---
+import BaseHead from '../../components/BaseHead.astro';
+import Footer from '../../components/Footer.astro';
+import Header from '../../components/Header.astro';
+import summary from '../../assets/monterrey/empty-homes.json';
+import topoUrl from '../../assets/monterrey/empty-homes.topo.json?url';
+
+// Every number on this page comes from empty-homes.json, which scripts/cartogram/empty_homes.py
+// writes from INEGI's files. The page asks for corrections and questions, and offers nothing else.
+const CONTACT = 'martin@martinme.dev'; // a forwarding address on the site's own domain
+const mailto = `mailto:${CONTACT}?subject=${encodeURIComponent('Casas deshabitadas en Monterrey: corrección o pregunta')}`;
+
+const n = (v: number) => v.toLocaleString('es-MX');
+const pct = (v: number) => `${v.toLocaleString('es-MX', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+const { state, metro, metro_2020: later, tracts, municipios } = summary;
+const [leftOutA, leftOutB] = later.left_out;
+const city = municipios.find((m) => m.name === 'Monterrey')!;
+const csvUrl = '/monterrey/casas-deshabitadas.csv'; // served by casas-deshabitadas.csv.ts, the same on every build
+
+const pageUrl = new URL('/monterrey/casas-deshabitadas/', Astro.site).href;
+const imageUrl = new URL('/monterrey/casas-deshabitadas.png', Astro.site);
+const imageAlt = 'Mapa del centro de la zona metropolitana de Monterrey: cada AGEB coloreada por su porcentaje de viviendas deshabitadas en el Censo 2020.';
+const description = `En la zona metropolitana de Monterrey, ${n(metro.empty)} viviendas (${pct(metro.share)}) estaban deshabitadas en el Censo 2020. Deshabitada no es abandonada. Mapa zona por zona.`;
+const dataset = {
+	'@context': 'https://schema.org',
+	'@type': 'Dataset',
+	name: 'Viviendas deshabitadas por AGEB urbana en la zona metropolitana de Monterrey (Censo 2020)',
+	description: `Viviendas particulares y viviendas particulares deshabitadas en las ${n(tracts.count)} AGEB urbanas de los ${metro.municipios} municipios de la zona metropolitana de Monterrey, según el Censo de Población y Vivienda 2020 del INEGI. Deshabitada no es lo mismo que abandonada.`,
+	url: pageUrl,
+	inLanguage: 'es-MX',
+	spatialCoverage: 'Zona metropolitana de Monterrey, Nuevo León, México',
+	temporalCoverage: '2020-03',
+	isBasedOn: 'https://www.inegi.org.mx/programas/ccpv/2020/',
+	isAccessibleForFree: true,
+	keywords: ['viviendas deshabitadas', 'Monterrey', 'Nuevo León', 'AGEB', 'Censo de Población y Vivienda 2020', 'INEGI'],
+	variableMeasured: ['Habitantes', 'Viviendas particulares', 'Viviendas particulares deshabitadas', 'Porcentaje de viviendas particulares deshabitadas'],
+	creator: { '@type': 'Person', name: 'Martin Morales Estrada', url: new URL('/', Astro.site).href },
+	distribution: {
+		'@type': 'DataDownload',
+		name: 'casas-deshabitadas-monterrey-ageb-2020.csv',
+		encodingFormat: 'text/csv',
+		contentUrl: new URL(csvUrl, Astro.site).href,
+	},
+};
+---
+
+<!doctype html>
+<html lang="es">
+	<head>
+		<BaseHead
+			title="Casas deshabitadas en Monterrey y su zona metropolitana: mapa (Censo 2020)"
+			description={description}
+			keywords="casas deshabitadas monterrey, viviendas deshabitadas nuevo leon, mapa monterrey INEGI, censo 2020 AGEB, zona metropolitana de monterrey"
+			image={imageUrl}
+			imageAlt={imageAlt}
+			locale="es_MX"
+		/>
+		<link rel="preload" as="fetch" href={topoUrl} crossorigin />
+		<script type="application/ld+json" set:html={JSON.stringify(dataset).replace(/</g, '\\u003c')} />
+		<style>
+			.empty-homes {
+				--soft: rgba(255, 255, 255, 0.62);
+			}
+			.skip {
+				position: absolute;
+				left: -999em;
+			}
+			.skip:focus {
+				position: static;
+				display: inline-block;
+				margin-bottom: 1em;
+			}
+			.page-header {
+				text-align: center;
+				margin-bottom: 1em;
+			}
+			.page-header h1 {
+				font-size: 1.6em;
+				margin: 0 0 0.2em;
+			}
+			.page-header .subtitle {
+				font-size: 0.85em;
+				color: var(--soft);
+				font-style: italic;
+				margin: 0;
+			}
+			.page-header .sep {
+				color: var(--accent);
+			}
+			.headline {
+				display: grid;
+				grid-template-columns: 1fr 1fr;
+				gap: 1em;
+				max-width: 30em;
+				text-align: center;
+				margin: 0 auto 0.5em;
+			}
+			.headline .number {
+				font-size: 2em;
+				color: var(--accent);
+				line-height: 1.1;
+			}
+			.headline .label {
+				font-size: 0.8em;
+				color: var(--soft);
+			}
+			.headline-note {
+				text-align: center;
+				font-size: 0.8em;
+				color: rgba(255, 255, 255, 0.8);
+				max-width: 38em;
+				margin: 0 auto 1em;
+			}
+			.map {
+				position: relative;
+				width: 100%;
+				overflow: hidden;
+			}
+			@media (scripting: enabled) {
+				/* Hold the map's place while it loads, so the page does not jump. */
+				.map:not(.failed) {
+					aspect-ratio: 1000 / 996;
+				}
+			}
+			@media (scripting: none) {
+				.loading {
+					display: none;
+				}
+			}
+			@media (max-width: 720px) {
+				/* Most people will open this on a phone: let the map use the card's padding too. */
+				.map {
+					width: calc(100% + 2em);
+					margin: 0 -1em;
+				}
+			}
+			.map svg {
+				display: block;
+				width: 100%;
+				height: auto;
+				touch-action: pan-x pan-y; /* one finger scrolls the page; two fingers zoom the map */
+				cursor: grab;
+			}
+			.map svg[hidden] {
+				display: none;
+			}
+			.map svg:focus-visible {
+				outline: 2px solid var(--accent);
+				outline-offset: -2px;
+			}
+			.map img {
+				display: block;
+				width: 100%;
+				border-radius: 0;
+			}
+			.map :global(.tract) {
+				stroke: #0e1322;
+				stroke-width: 0.4px;
+				vector-effect: non-scaling-stroke;
+			}
+			.map :global(.borders) {
+				fill: none;
+				stroke: rgba(255, 255, 255, 0.55);
+				stroke-width: 1px;
+				vector-effect: non-scaling-stroke;
+				pointer-events: none;
+			}
+			.map :global(.hover) {
+				fill: none;
+				stroke: #ffffff;
+				stroke-width: 1.5px;
+				vector-effect: non-scaling-stroke;
+				pointer-events: none;
+			}
+			.map :global(.label) {
+				fill: rgba(255, 255, 255, 0.85);
+				stroke: rgba(5, 10, 25, 0.85);
+				paint-order: stroke;
+				text-anchor: middle;
+				pointer-events: none;
+			}
+			.zoom-controls {
+				position: absolute;
+				top: 8px;
+				right: 8px;
+				display: flex;
+				flex-direction: column;
+				gap: 4px;
+			}
+			.pan-controls {
+				position: absolute;
+				right: 8px;
+				bottom: 8px;
+				display: grid;
+				grid-template: 'a up b' 30px 'left down right' 30px / 30px 30px 30px;
+				gap: 4px;
+			}
+			.pan-controls button:nth-child(1) {
+				grid-area: up;
+			}
+			.pan-controls button:nth-child(2) {
+				grid-area: left;
+			}
+			.pan-controls button:nth-child(3) {
+				grid-area: right;
+			}
+			.pan-controls button:nth-child(4) {
+				grid-area: down;
+			}
+			.zoom-controls[hidden],
+			.pan-controls[hidden] {
+				display: none;
+			}
+			.zoom-controls button,
+			.pan-controls button {
+				width: 30px;
+				height: 30px;
+				background: rgba(5, 10, 25, 0.85);
+				border: 1px solid rgba(255, 255, 255, 0.2);
+				color: rgba(255, 255, 255, 0.85);
+				font-size: 16px;
+				line-height: 1;
+				cursor: pointer;
+			}
+			.zoom-controls button:hover,
+			.pan-controls button:hover {
+				color: var(--accent);
+				border-color: var(--accent);
+			}
+			.map-hint,
+			.credit {
+				text-align: center;
+				font-size: 0.8em;
+				color: var(--soft);
+				margin: 0.4em 0 0;
+			}
+			.credit {
+				max-width: 38em;
+				margin: 0.9em auto 0;
+			}
+			.for-touch {
+				display: none;
+			}
+			@media (hover: none) {
+				.for-mouse {
+					display: none;
+				}
+				.for-touch {
+					display: inline;
+				}
+			}
+			.loading {
+				position: absolute;
+				inset: 0;
+				display: grid;
+				place-items: center;
+				padding: 1em;
+				text-align: center;
+				color: var(--soft);
+				font-style: italic;
+			}
+			.loading[hidden] {
+				display: none;
+			}
+			.map.failed .loading {
+				position: static;
+				padding: 2em 1em;
+			}
+			.legend {
+				display: flex;
+				justify-content: center;
+				align-items: center;
+				gap: 0.6em;
+				margin: 0.75em auto 0;
+				padding: 0.6em 1.2em;
+				background: rgba(255, 255, 255, 0.03);
+				border: 1px solid rgba(255, 255, 255, 0.06);
+				border-radius: 6px;
+				flex-wrap: wrap;
+				font-size: 0.8em;
+				color: var(--soft);
+				max-width: fit-content;
+			}
+			.legend:empty {
+				display: none;
+			}
+			.legend :global(.legend-item) {
+				display: flex;
+				align-items: center;
+				gap: 0.3em;
+			}
+			.legend :global(.legend-scale) {
+				gap: 0.6em;
+				white-space: nowrap;
+			}
+			.legend :global(.legend-bar) {
+				position: relative;
+				width: 12em;
+				height: 10px;
+				border-radius: 2px;
+				border: 1px solid rgba(255, 255, 255, 0.1);
+			}
+			.legend :global(.legend-marker) {
+				position: absolute;
+				top: -4px;
+				bottom: -4px;
+				width: 2px;
+				margin-left: -1px;
+				background: #ffffff;
+			}
+			.legend :global(.legend-swatch) {
+				width: 14px;
+				height: 14px;
+				border-radius: 2px;
+				border: 1px solid rgba(255, 255, 255, 0.25);
+			}
+			.tooltip {
+				position: absolute;
+				background: rgba(5, 10, 25, 0.92);
+				border: 1px solid rgba(255, 255, 255, 0.15);
+				border-radius: 4px;
+				padding: 0.5em 0.75em;
+				font-size: 0.8em;
+				color: #f0f0f0;
+				pointer-events: none;
+				opacity: 0;
+				transition: opacity 0.15s ease;
+				z-index: 200;
+				max-width: 18em;
+				-webkit-backdrop-filter: blur(8px);
+				backdrop-filter: blur(8px);
+			}
+			@media (prefers-reduced-motion: reduce) {
+				.tooltip {
+					transition: none;
+				}
+			}
+			.tooltip :global(.tt-name) {
+				font-weight: 600;
+				margin-bottom: 0.2em;
+			}
+			.tooltip :global(.tt-value) {
+				color: rgba(255, 255, 255, 0.75);
+				font-size: 0.9em;
+			}
+			.explanation {
+				margin-top: 2em;
+				padding-top: 1.5em;
+				border-top: 1px dotted rgba(255, 255, 255, 0.1);
+			}
+			.explanation h2 {
+				font-size: 1.2em;
+				font-variant: small-caps;
+				margin-bottom: 0.75em;
+			}
+			.explanation p,
+			.explanation li {
+				font-size: 0.92em;
+				color: rgba(255, 255, 255, 0.8);
+				line-height: 1.65;
+			}
+			.explanation.answer {
+				margin-top: 1.5em;
+			}
+			.explanation .note {
+				font-size: 0.8em;
+				color: var(--soft);
+				margin-top: 1.5em;
+			}
+			.table-wrap {
+				overflow-x: auto;
+			}
+			.table-wrap:focus-visible {
+				outline: 2px solid var(--accent);
+			}
+			table {
+				width: 100%;
+				border-collapse: collapse;
+				font-size: 0.85em;
+			}
+			th,
+			td {
+				padding: 0.35em 0.6em;
+				border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+				text-align: right;
+				color: rgba(255, 255, 255, 0.8);
+				font-weight: normal;
+				font-variant-numeric: tabular-nums;
+			}
+			th:first-child,
+			td:first-child {
+				text-align: left;
+			}
+			thead th {
+				color: var(--soft);
+			}
+			tbody th,
+			tfoot th {
+				background: none;
+			}
+			tfoot th,
+			tfoot td {
+				color: var(--accent);
+			}
+			tfoot .state th,
+			tfoot .state td {
+				color: var(--soft);
+				border-bottom: none;
+			}
+			@media (max-width: 720px) {
+				/* Four columns have to fit a phone: the last two are the ones people came for. */
+				.table-wrap {
+					width: calc(100% + 2em);
+					margin: 0 -1em;
+				}
+				table {
+					font-size: 0.75em;
+				}
+				th,
+				td {
+					padding: 0.35em 0.25em;
+				}
+			}
+			.corrections {
+				margin: 2em auto 0;
+				padding: 1em 1.25em;
+				max-width: 34em;
+				text-align: center;
+				border: 1px solid rgba(251, 191, 36, 0.35);
+				border-radius: 6px;
+				background: rgba(251, 191, 36, 0.05);
+			}
+			.corrections h2 {
+				font-size: 1.1em;
+				font-variant: normal;
+				margin: 0 0 0.4em;
+			}
+			.corrections p {
+				margin: 0;
+			}
+		</style>
+	</head>
+	<body>
+		<Header />
+		<main>
+			<div class="glass-card empty-homes">
+				<a class="skip" href="#municipios">Saltar el mapa e ir a las cifras por municipio</a>
+				<div class="page-header">
+					<h1>Casas deshabitadas en Monterrey y su zona metropolitana</h1>
+					<p class="subtitle">
+						{metro.municipios} municipios<span class="sep" aria-hidden="true"> · </span>Censo 2020 del
+						INEGI<span class="sep" aria-hidden="true"> · </span>sitio no oficial
+					</p>
+				</div>
+
+				<div class="headline">
+					<div>
+						<div class="number">{n(metro.empty)}</div>
+						<div class="label">viviendas particulares deshabitadas en la zona metropolitana</div>
+					</div>
+					<div>
+						<div class="number">{pct(metro.share)}</div>
+						<div class="label">de las {n(metro.homes)} viviendas particulares de la zona</div>
+					</div>
+				</div>
+				<p class="headline-note">
+					Deshabitada no es lo mismo que abandonada, y los datos son de marzo de 2020. Los 286 mil que suelen
+					citarse ({n(state.empty)}) son de todo Nuevo León, no de la zona metropolitana.
+					<a href="#municipios">Ver las cifras por municipio</a>.
+				</p>
+
+				<div class="map" id="map">
+					<div class="loading" id="loading" role="status">Cargando el mapa...</div>
+					<noscript>
+						<img src="/monterrey/casas-deshabitadas.png" width="1200" height="630" alt={imageAlt} />
+						<p class="map-hint">
+							El mapa interactivo necesita JavaScript. Esta imagen muestra el centro de la zona: más claro,
+							mayor porcentaje de viviendas deshabitadas; con rayas, no publicado. Las cifras por municipio
+							están más abajo.
+						</p>
+					</noscript>
+					<svg id="map-svg" hidden tabindex="0" role="img" aria-describedby="map-hint" aria-label={`Mapa de las ${n(tracts.count)} AGEB urbanas de la zona metropolitana de Monterrey, coloreadas por el porcentaje de viviendas deshabitadas. Las cifras por municipio están en la tabla de abajo.`}>
+						<defs>
+							<pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+								<rect width="5" height="5" fill="#1a2030"></rect>
+								<line x1="0" y1="0" x2="0" y2="5" stroke="rgba(255,255,255,0.45)" stroke-width="2"></line>
+							</pattern>
+						</defs>
+						<g class="zoom-layer"></g>
+						<g class="labels"></g>
+					</svg>
+					<div class="zoom-controls" id="zoom-controls" role="group" aria-label="Acercar el mapa" hidden>
+						<button id="zoom-in" type="button" aria-label="Acercar">+</button>
+						<button id="zoom-out" type="button" aria-label="Alejar">−</button>
+						<button id="zoom-reset" type="button" aria-label="Ver todo el mapa">⟲</button>
+					</div>
+					<div class="pan-controls" id="pan-controls" role="group" aria-label="Mover el mapa" hidden>
+						<button data-pan="0,1" type="button" aria-label="Mover hacia arriba">↑</button>
+						<button data-pan="1,0" type="button" aria-label="Mover a la izquierda">←</button>
+						<button data-pan="-1,0" type="button" aria-label="Mover a la derecha">→</button>
+						<button data-pan="0,-1" type="button" aria-label="Mover hacia abajo">↓</button>
+					</div>
+				</div>
+				<p class="map-hint" id="map-hint" hidden>
+					<span class="for-mouse">Acerca con los botones, con ⌘/Ctrl + scroll o con las teclas + y −; arrastra o usa las flechas para moverte; pasa el cursor por una zona para ver sus cifras.</span>
+					<span class="for-touch">Acerca y mueve el mapa con dos dedos o con los botones; toca una zona para ver sus cifras.</span>
+				</p>
+				<div id="legend" class="legend"></div>
+				<p class="credit">
+					Viviendas donde no vivía nadie cuando se levantó el censo, zona por zona. Hecho por
+					<a href="/about">Martin Morales</a> con los datos abiertos del INEGI. No es un sitio oficial.
+				</p>
+
+				<div class="explanation answer">
+					<h2>¿Cuántas casas abandonadas hay en Monterrey?</h2>
+					<p>
+						El censo no lo dice. El INEGI cuenta las viviendas <strong>deshabitadas</strong>, y no distingue las
+						abandonadas de las que están en venta, en renta o recién terminadas. En marzo de 2020 contó
+						{n(metro.empty)} viviendas particulares deshabitadas en el área metropolitana de Monterrey, el
+						{pct(metro.share)} de las que había, y {n(state.empty)} en todo Nuevo León ({pct(state.share)}).
+						En el municipio de Monterrey fueron {n(city.empty)}, el {pct(city.share)}.
+					</p>
+				</div>
+
+				<div class="explanation">
+					<h2>Cómo leer este mapa</h2>
+					<ul>
+						<li>
+							Cada zona del mapa es una <strong>AGEB urbana</strong> (área geoestadística básica): un grupo de
+							manzanas, la unidad con la que el INEGI publica el censo dentro de las ciudades. Las AGEB tienen
+							clave, no nombre de colonia, así que ubica tu zona por el municipio y por la forma de la ciudad.
+						</li>
+						<li>
+							El INEGI cuenta como <strong>deshabitada</strong> una vivienda particular (casa o departamento)
+							terminada y lista para habitarse en la que, cuando se levantó el censo (del 2 al 27 de marzo de
+							2020), no vivía nadie de forma habitual, y que no era de uso temporal ni funcionaba como negocio.
+						</li>
+						<li>
+							<strong>Deshabitada no es lo mismo que abandonada:</strong> puede estar en venta, en renta, recién
+							terminada o abandonada, y el censo no las distingue. Otras cifras de «casas abandonadas» que
+							circulan son conteos distintos y no se pueden comparar con esta.
+						</li>
+						<li>
+							<strong>Los datos son de marzo de 2020.</strong> El censo se levanta cada diez años, y la Encuesta
+							Intercensal 2025 del INEGI solo estudió las viviendas habitadas, así que el INEGI no tiene un conteo
+							más reciente de las deshabitadas.
+						</li>
+						<li>
+							El color es un porcentaje, no una cantidad: <strong>más claro, mayor porcentaje</strong> de
+							viviendas deshabitadas. Una AGEB grande en la orilla puede tener pocas casas: pasa el cursor o toca
+							una zona para ver cuántas son.
+						</li>
+						<li>
+							<strong>No publicado</strong> (rayas): en {tracts.not_published} AGEB, el INEGI reserva por
+							confidencialidad las viviendas deshabitadas o el total de viviendas, así que no hay porcentaje.
+							Nunca lo mostramos como cero.
+						</li>
+						<li>
+							El mapa muestra solo AGEB urbanas: suman {n(tracts.empty_published)} viviendas deshabitadas
+							publicadas. Las viviendas rurales y las de AGEB no publicadas cuentan en los totales por
+							municipio de abajo.
+						</li>
+					</ul>
+
+					<h2 id="municipios">Por municipio</h2>
+					<p>Ordenados por número de viviendas deshabitadas, de más a menos.</p>
+					<div class="table-wrap" tabindex="0" role="region" aria-labelledby="municipios">
+						<table>
+							<caption class="sr-only">
+								Viviendas particulares y viviendas deshabitadas en cada municipio de la zona metropolitana de
+								Monterrey, Censo 2020, ordenados por número de viviendas deshabitadas
+							</caption>
+							<thead>
+								<tr>
+									<th scope="col">Municipio</th>
+									<th scope="col">Viviendas particulares</th>
+									<th scope="col">Deshabitadas</th>
+									<th scope="col"><span class="sr-only">Porcentaje de viviendas deshabitadas</span><span aria-hidden="true">%</span></th>
+								</tr>
+							</thead>
+							<tbody>
+								{municipios.map((m) => (
+									<tr><th scope="row">{m.name}</th><td>{n(m.homes)}</td><td>{n(m.empty)}</td><td>{pct(m.share)}</td></tr>
+								))}
+							</tbody>
+							<tfoot>
+								<tr><th scope="row">Zona metropolitana</th><td>{n(metro.homes)}</td><td>{n(metro.empty)}</td><td>{pct(metro.share)}</td></tr>
+								<tr class="state"><th scope="row">Todo Nuevo León</th><td>{n(state.homes)}</td><td>{n(state.empty)}</td><td>{pct(state.share)}</td></tr>
+							</tfoot>
+						</table>
+					</div>
+
+					<h2>Datos abiertos</h2>
+					<p>
+						<a href={csvUrl} download="casas-deshabitadas-monterrey-ageb-2020.csv">Descarga las {n(tracts.count)} AGEB (CSV)</a>:
+						clave de AGEB, municipio, habitantes, viviendas particulares, deshabitadas y porcentaje. Una celda
+						vacía significa que el INEGI no publica esa cifra; el porcentaje también queda vacío donde no hay
+						viviendas.
+					</p>
+					<p>
+						Cómo citar: <em>martinme.dev, con datos del INEGI, Censo de Población y Vivienda 2020.</em>
+					</p>
+
+					<h2>Cómo se hizo</h2>
+					<p>
+						Las cifras por AGEB salen de los totales que el INEGI publica para cada AGEB, no de sumar manzanas
+						(las manzanas ocultan cifras pequeñas).
+					</p>
+					<p>
+						El porcentaje divide las viviendas deshabitadas entre <em>todas</em> las viviendas particulares:
+						habitadas, deshabitadas y de uso temporal. Entre las habitadas hay {n(metro.without_interview)} en la
+						zona metropolitana ({n(state.without_interview)} en el estado) donde el censo no consiguió una
+						entrevista. El INEGI las cuenta como habitadas, pero el total que traen sus datos abiertos por AGEB
+						(la columna TVIVPAR) las deja fuera. Aquí se suman, para que el total sea el que el INEGI publica:
+						{n(state.homes)} viviendas particulares en Nuevo León.
+					</p>
+					<p>
+						La zona metropolitana son los {metro.municipios} municipios de la delimitación que SEDATU, CONAPO e
+						INEGI hicieron con la Encuesta Intercensal 2015, y con la que el INEGI presentó el Censo 2020. La
+						delimitación más reciente, <em>Metrópolis de México 2020</em>, dejó fuera a {leftOutA} e {leftOutB}:
+						con esos {later.municipios} municipios son {n(later.empty)} deshabitadas de {n(later.homes)} viviendas
+						particulares ({pct(later.share)}).
+					</p>
+					<p>Antes de dibujar el mapa, el programa comprueba que:</p>
+					<ul>
+						<li>
+							los totales del estado y de cada municipio son exactamente los del ITER del censo, y los del estado,
+							los que el INEGI imprimió en su presentación de resultados;
+						</li>
+						<li>
+							en cada AGEB con todas sus cifras publicadas, las partes suman el total: habitadas con entrevista,
+							deshabitadas y de uso temporal;
+						</li>
+						<li>
+							en cada localidad sin cifras reservadas, las viviendas deshabitadas de sus AGEB suman exactamente
+							el total de la localidad;
+						</li>
+						<li>cada AGEB del censo tiene su polígono en el Marco Geoestadístico, y al revés.</li>
+					</ul>
+					<p class="note">
+						Datos: INEGI, <a href="https://www.inegi.org.mx/programas/ccpv/2020/" rel="noopener noreferrer">Censo de Población y Vivienda 2020</a>:
+						<a href="https://www.inegi.org.mx/contenidos/programas/ccpv/2020/datosabiertos/ageb_manzana/ageb_mza_urbana_19_cpv2020_csv.zip" rel="noopener noreferrer">principales resultados por AGEB y manzana urbana de Nuevo León</a> (ZIP, 12 MB),
+						<a href="https://www.inegi.org.mx/contenidos/programas/ccpv/2020/datosabiertos/iter/iter_00_cpv2020_csv.zip" rel="noopener noreferrer">ITER</a> (ZIP, 37 MB)
+						y Marco Geoestadístico 2020. Los totales del estado están en su
+						<a href="https://www.inegi.org.mx/contenidos/programas/ccpv/2020/doc/cpv2020_pres_res_nl.pdf" rel="noopener noreferrer">presentación de resultados de Nuevo León</a> (PDF, 5 MB).
+						Cifras comprobadas contra esos archivos el 27 de noviembre de 2026.
+						<a href="https://github.com/martinme-dev/martinme.dev/tree/main/scripts/cartogram" rel="noopener noreferrer">Código del proceso en GitHub</a>.
+					</p>
+
+					<div class="corrections">
+						<h2>¿Encontraste un error o tienes una pregunta?</h2>
+						<p>
+							Si una cifra no coincide con la del INEGI, o algo del mapa no se entiende, escribe a
+							<a href={mailto}>{CONTACT}</a>.
+						</p>
+					</div>
+				</div>
+			</div>
+		</main>
+		<Footer />
+		<div class="tooltip" id="tooltip"></div>
+
+		<script>
+			import * as d3 from 'd3';
+			import * as topojson from 'topojson-client';
+			import topoUrl from '../../assets/monterrey/empty-homes.topo.json?url';
+			import summary from '../../assets/monterrey/empty-homes.json';
+			import { NO_HOMES, color, describe, fill, type Tract } from '../../empty-homes';
+
+			const WIDTH = 1000;
+			const PAD = 10;
+			const [lo, hi] = summary.tracts.domain;
+			const names = new Map(summary.municipios.map((m) => [m.id, m.name]));
+			const fmt = (v: number) => v.toLocaleString('es-MX');
+			const pct = (v: number) => `${v.toLocaleString('es-MX', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+
+			const svg = d3.select<SVGSVGElement, unknown>('#map-svg');
+			const layer = svg.select<SVGGElement>('.zoom-layer');
+			const labels = svg.select<SVGGElement>('.labels');
+			const tooltip = d3.select('#tooltip');
+			const map = document.getElementById('map')!;
+			const loading = document.getElementById('loading')!;
+			// People who ask their device for less motion get the same moves without the animation.
+			const ms = (n: number) => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : n);
+			let zoomT = d3.zoomIdentity;
+
+			function showTooltip(event: PointerEvent | MouseEvent, p: Tract) {
+				// Measure at full width first, then keep it on screen (phones tap near the edges).
+				tooltip.html('');
+				tooltip.append('div').attr('class', 'tt-name').text(names.get(p.mun)!);
+				for (const line of describe(p)) tooltip.append('div').attr('class', 'tt-value').text(line);
+				tooltip.style('opacity', 1).style('left', '0px');
+				const w = (tooltip.node() as HTMLElement).offsetWidth;
+				const left = Math.min(event.pageX + 12, window.scrollX + window.innerWidth - w - 8);
+				tooltip.style('left', `${Math.max(window.scrollX + 8, left)}px`).style('top', `${event.pageY - 10}px`);
+			}
+
+			function hideTooltip() {
+				tooltip.style('opacity', 0);
+				layer.select('.hover').attr('d', null);
+			}
+
+			function legend() {
+				const el = d3.select('#legend');
+				const stops = d3.range(0, 1.0001, 0.1).map((k) => color(lo + (hi - lo) * k)).join(', ');
+				const at = ((summary.metro.share - lo) / (hi - lo)) * 100;
+				const scale = el.append('div').attr('class', 'legend-item legend-scale');
+				scale.append('span').text(`≤ ${pct(lo)}`);
+				scale.append('div').attr('class', 'legend-bar').style('background', `linear-gradient(to right, ${stops})`)
+					.append('div').attr('class', 'legend-marker').style('left', `${at}%`).attr('title', 'Zona metropolitana');
+				scale.append('span').text(`≥ ${pct(hi)}`);
+				el.append('div').attr('class', 'legend-item').text('Más claro, mayor porcentaje.');
+				el.append('div').attr('class', 'legend-item').text(`Raya blanca: la zona metropolitana en conjunto, ${pct(summary.metro.share)}.`);
+				el.append('div').attr('class', 'legend-item')
+					.html(`<svg class="legend-swatch" viewBox="0 0 14 14" aria-hidden="true"><rect width="14" height="14" fill="url(#hatch)"></rect></svg>No publicado`);
+				el.append('div').attr('class', 'legend-item')
+					.html(`<div class="legend-swatch" style="background:${NO_HOMES}"></div>Sin viviendas`);
+			}
+
+			async function load() {
+				const topo = await fetch(topoUrl).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))));
+				const tracts = topojson.feature(topo, topo.objects.tracts) as any;
+				// INEGI's projection is in meters with y pointing north; flip it for the screen.
+				const projection = d3.geoIdentity().reflectY(true);
+				const [[x0, y0], [x1, y1]] = d3.geoPath(projection.fitWidth(WIDTH, tracts)).bounds(tracts);
+				const height = Math.ceil(y1 - y0);
+				projection.fitExtent([[PAD, PAD], [WIDTH - PAD, height - PAD]], tracts);
+				const path = d3.geoPath(projection);
+				svg.attr('viewBox', `0 0 ${WIDTH} ${height}`).attr('hidden', null); // shown before anything is measured
+
+				layer.selectAll('path.tract').data(tracts.features).join('path')
+					.attr('class', 'tract').attr('d', path as any).attr('fill', (f: any) => fill(f.properties));
+				layer.append('path').attr('class', 'borders')
+					.attr('d', path(topojson.mesh(topo, topo.objects.municipios) as any));
+				layer.append('path').attr('class', 'hover');
+
+				// Each municipio's name sits where its homes are: the homes-weighted center of its tracts.
+				const centers = d3.rollups(tracts.features, (fs: any[]) => {
+					const w = d3.sum(fs, (f) => f.properties.homes ?? 0) || 1;
+					return [d3.sum(fs, (f) => path.centroid(f)[0] * (f.properties.homes ?? 0)) / w,
+						d3.sum(fs, (f) => path.centroid(f)[1] * (f.properties.homes ?? 0)) / w, w];
+				}, (f: any) => f.properties.mun).sort((a, b) => b[1][2] - a[1][2]);
+				const label = labels.selectAll('text').data(centers).join('text').attr('class', 'label').text(([id]) => names.get(id)!);
+				// Biggest municipios first; a label that would overlap one already shown hides until you zoom in.
+				const placeLabels = () => {
+					label.attr('x', ([, c]) => zoomT.applyX(c[0])).attr('y', ([, c]) => zoomT.applyY(c[1])).attr('display', null);
+					const shown: DOMRect[] = [];
+					label.each(function () {
+						const b = this.getBoundingClientRect();
+						const gap = 4; // px of air between labels
+						if (shown.some((s) => b.left < s.right + gap && b.right + gap > s.left && b.top < s.bottom && b.bottom > s.top)) {
+							d3.select(this).attr('display', 'none');
+						} else shown.push(b);
+					});
+				};
+				// Labels live in viewBox units; keep them 11px on screen at any page width.
+				const sizeLabels = () => {
+					const unit = WIDTH / svg.node()!.getBoundingClientRect().width;
+					labels.style('font-size', `${11 * unit}px`).style('stroke-width', `${3 * unit}px`);
+					placeLabels();
+				};
+				sizeLabels();
+				window.addEventListener('resize', sizeLabels);
+
+				layer.on('pointermove', (event: PointerEvent) => {
+					if (event.pointerType === 'touch') return;
+					const target = (event.target as Element).closest('path.tract');
+					if (!target) return hideTooltip();
+					const f = d3.select(target).datum() as any;
+					layer.select('.hover').attr('d', path(f));
+					showTooltip(event, f.properties);
+				});
+				layer.on('pointerleave', hideTooltip);
+				layer.on('click', (event: MouseEvent) => {
+					const target = (event.target as Element).closest('path.tract');
+					if (!target) return hideTooltip();
+					const f = d3.select(target).datum() as any;
+					layer.select('.hover').attr('d', path(f));
+					showTooltip(event, f.properties);
+				});
+
+				const zoom = d3.zoom<SVGSVGElement, unknown>()
+					.scaleExtent([1, 30])
+					.translateExtent([[0, 0], [WIDTH, height]])
+					// Trackpad pinches send tiny ctrl-wheel deltas and need a boost; a mouse wheel notch (~100) does not.
+					.wheelDelta((event: WheelEvent) =>
+						-event.deltaY * (event.deltaMode === 1 ? 0.05 : event.deltaMode ? 1 : 0.002) * (event.ctrlKey && Math.abs(event.deltaY) < 50 ? 10 : 1))
+					// Don't hijack page scrolling: wheel zoom needs ⌘/Ctrl (trackpad pinch sends ctrlKey), touch needs two fingers.
+					.filter((event: any) => {
+						if (event.type === 'wheel') return event.ctrlKey || event.metaKey;
+						if (event.type === 'touchstart') return event.touches.length >= 2;
+						return !event.button;
+					})
+					.on('zoom', (event) => {
+						zoomT = event.transform;
+						layer.attr('transform', zoomT.toString());
+						placeLabels();
+						hideTooltip();
+					});
+				svg.call(zoom);
+				const zoomBy = (factor: number) => svg.transition().duration(ms(250)).call(zoom.scaleBy, factor);
+				const reset = () => svg.transition().duration(ms(400)).call(zoom.transform, d3.zoomIdentity);
+				// A quarter of the map at a time. Buttons and arrow keys do what a drag does, for whoever can't drag.
+				const panBy = (dx: number, dy: number) =>
+					svg.transition().duration(ms(250)).call(zoom.translateBy, (dx * WIDTH) / 4 / zoomT.k, (dy * WIDTH) / 4 / zoomT.k);
+				document.getElementById('zoom-in')!.addEventListener('click', () => zoomBy(1.8));
+				document.getElementById('zoom-out')!.addEventListener('click', () => zoomBy(1 / 1.8));
+				document.getElementById('zoom-reset')!.addEventListener('click', reset);
+				const pan = document.getElementById('pan-controls')!;
+				pan.addEventListener('click', (event) => {
+					const [dx, dy] = ((event.target as HTMLElement).dataset.pan ?? '0,0').split(',').map(Number);
+					panBy(dx, dy);
+				});
+				zoom.on('zoom.pan', () => { pan.hidden = zoomT.k <= 1; }); // nothing to move until the map is zoomed in
+				const keys: Record<string, () => unknown> = {
+					ArrowUp: () => panBy(0, 1), ArrowDown: () => panBy(0, -1), ArrowLeft: () => panBy(1, 0), ArrowRight: () => panBy(-1, 0),
+					'+': () => zoomBy(1.8), '=': () => zoomBy(1.8), '-': () => zoomBy(1 / 1.8), '0': reset,
+				};
+				svg.on('keydown', (event: KeyboardEvent) => {
+					if (!keys[event.key] || event.ctrlKey || event.metaKey || event.altKey) return;
+					event.preventDefault();
+					keys[event.key]();
+				});
+				// A tooltip opened by a tap would otherwise stay where it was while the page moves on.
+				window.addEventListener('scroll', hideTooltip, { passive: true });
+				document.addEventListener('pointerdown', (event) => { if (!map.contains(event.target as Node)) hideTooltip(); });
+				document.addEventListener('keydown', (event) => { if (event.key === 'Escape') hideTooltip(); });
+
+				legend();
+				loading.hidden = true;
+				document.getElementById('zoom-controls')!.hidden = false;
+				document.getElementById('map-hint')!.hidden = false;
+			}
+
+			load().catch(() => {
+				// The message's element is never removed, so a failure at any step can be said.
+				svg.attr('hidden', '');
+				map.classList.add('failed');
+				loading.hidden = false;
+				loading.textContent = 'No se pudo cargar el mapa. Recarga la página; las cifras por municipio están más abajo.';
+			});
+		</script>
+	</body>
+</html>

@@ -10,6 +10,7 @@ scripts/cartogram/setup_engine.sh                                # one-time C++ 
 ~/.cache/martinme-cartogram/venv/bin/python scripts/cartogram/build.py      # population map
 ~/.cache/martinme-cartogram/venv/bin/python scripts/cartogram/variables.py  # color-by rates
 SIZE_VAR=P3YM_HLI ~/.cache/martinme-cartogram/venv/bin/python scripts/cartogram/build.py  # a size-by map
+~/.cache/martinme-cartogram/venv/bin/python scripts/cartogram/empty_homes.py  # Monterrey empty-homes map
 ```
 
 ## Sources
@@ -40,6 +41,17 @@ SIZE_VAR=P3YM_HLI ~/.cache/martinme-cartogram/venv/bin/python scripts/cartogram/
 ```
 
 `metro.py` builds the metro's 2,185 urban tracts (INEGI layer `19a` and the census by tract and block) into `src/assets/monterrey-cartogram/`. `basemap.py` adds the city references and carries them into every shape through the tracts' own vertices: INEGI's arteries (layer `19e`), OpenStreetMap's rivers (INEGI's miss most of the Santa Catarina inside the city), Wikidata's peaks and landmarks, and Copernicus DEM GLO-90 terrain. Its gates (vertex accuracy, folds where terrain shows, places where they belong) are in its docstring; terrain appears only in shapes whose warp passes them.
+
+## Monterrey empty homes
+
+`empty_homes.py` writes `src/assets/monterrey/` for the page `/monterrey/casas-deshabitadas`: the share of private homes that the 2020 census found uninhabited, in each of the 2,185 urban tracts (AGEB) of the metro area's 18 municipios. It is a plain map in INEGI's own projection, not a cartogram, so it needs no engine.
+
+- **The share is over all private homes,** as INEGI prints it: 2,037,261 in Nuevo Leon. The open data's own total, `TVIVPAR`, leaves out the inhabited homes where the census got no interview (109,838 in the state), so the script adds them back: `TVIVPAR + TVIVPARHAB - VIVPAR_HAB`. Dividing by `TVIVPAR` alone overstates every share, and by far the most where few people answered.
+- **The 18 municipios** are the delimitation that SEDATU, CONAPO and INEGI based on the Encuesta Intercensal 2015, the one INEGI's census results use. *Metropolis de Mexico 2020* took Abasolo and Hidalgo out of it; the script writes that zone's totals too.
+- **Nothing is guessed.** Tract values are INEGI's AGEB totals, never sums of blocks; where INEGI withholds a count, the map says "not published", never 0.
+- **The build fails unless** the file's municipio and state rows equal ITER exactly, the state row gives the totals INEGI printed, the parts add up to `TVIVPAR` in every fully published tract, the uninhabited homes of the tracts sum exactly to their locality wherever none is withheld, every tract has a boundary and every boundary a tract, and the 16 municipios of the 2020 delimitation hold the 5,322,117 people it prints. A cell that is neither a count nor `*` stops it too.
+- **One rounding.** A share is rounded to one decimal with ties up, in the script and in the page, so the file to download and the map never differ by a tenth.
+- **Tests,** with nothing but the repository: `python3 scripts/cartogram/test_empty_homes.py` checks the three shipped files against each other, against INEGI's printed totals and against eight tracts copied from INEGI's file, and the script's arithmetic on those tracts. `node --test src/empty-homes.test.ts` checks the page's colors and words.
 
 ## Engine notes
 

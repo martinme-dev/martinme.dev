@@ -1,0 +1,168 @@
+{
+ "source": "INEGI, Censo de Poblacion y Vivienda 2020: principales resultados por AGEB y manzana urbana (Nuevo Leon) and ITER",
+ "census_day": "2020-03-15",
+ "state": {
+  "homes": 2037261,
+  "empty": 286185,
+  "share": 14.0,
+  "without_interview": 109838
+ },
+ "metro": {
+  "municipios": 18,
+  "people": 5341177,
+  "homes": 1836559,
+  "empty": 250317,
+  "share": 13.6,
+  "without_interview": 106609
+ },
+ "metro_2020": {
+  "municipios": 16,
+  "left_out": [
+   "Abasolo",
+   "Hidalgo"
+  ],
+  "people": 5322117,
+  "homes": 1829465,
+  "empty": 249253,
+  "share": 13.6
+ },
+ "tracts": {
+  "count": 2185,
+  "empty_published": 237948,
+  "not_published": 59,
+  "no_homes": 64,
+  "median_share": 11.0,
+  "domain": [
+   3.5,
+   46.6
+  ]
+ },
+ "municipios": [
+  {
+   "id": "031",
+   "name": "Juárez",
+   "homes": 181447,
+   "empty": 37097,
+   "share": 20.4
+  },
+  {
+   "id": "018",
+   "name": "García",
+   "homes": 157771,
+   "empty": 35579,
+   "share": 22.6
+  },
+  {
+   "id": "039",
+   "name": "Monterrey",
+   "homes": 368609,
+   "empty": 34274,
+   "share": 9.3
+  },
+  {
+   "id": "006",
+   "name": "Apodaca",
+   "homes": 212778,
+   "empty": 26266,
+   "share": 12.3
+  },
+  {
+   "id": "026",
+   "name": "Guadalupe",
+   "homes": 207135,
+   "empty": 20774,
+   "share": 10.0
+  },
+  {
+   "id": "021",
+   "name": "General Escobedo",
+   "homes": 154206,
+   "empty": 18213,
+   "share": 11.8
+  },
+  {
+   "id": "009",
+   "name": "Cadereyta Jiménez",
+   "homes": 55218,
+   "empty": 12701,
+   "share": 23.0
+  },
+  {
+   "id": "041",
+   "name": "Pesquería",
+   "homes": 57399,
+   "empty": 10368,
+   "share": 18.1
+  },
+  {
+   "id": "046",
+   "name": "San Nicolás de los Garza",
+   "homes": 133704,
+   "empty": 10046,
+   "share": 7.5
+  },
+  {
+   "id": "025",
+   "name": "General Zuazua",
+   "homes": 42305,
+   "empty": 9263,
+   "share": 21.9
+  },
+  {
+   "id": "012",
+   "name": "Ciénega de Flores",
+   "homes": 31004,
+   "empty": 8862,
+   "share": 28.6
+  },
+  {
+   "id": "010",
+   "name": "El Carmen",
+   "homes": 38777,
+   "empty": 7174,
+   "share": 18.5
+  },
+  {
+   "id": "048",
+   "name": "Santa Catarina",
+   "homes": 90953,
+   "empty": 6572,
+   "share": 7.2
+  },
+  {
+   "id": "045",
+   "name": "Salinas Victoria",
+   "homes": 36173,
+   "empty": 6379,
+   "share": 17.6
+  },
+  {
+   "id": "019",
+   "name": "San Pedro Garza García",
+   "homes": 41213,
+   "empty": 3044,
+   "share": 7.4
+  },
+  {
+   "id": "049",
+   "name": "Santiago",
+   "homes": 20773,
+   "empty": 2641,
+   "share": 12.7
+  },
+  {
+   "id": "047",
+   "name": "Hidalgo",
+   "homes": 5900,
+   "empty": 815,
+   "share": 13.8
+  },
+  {
+   "id": "001",
+   "name": "Abasolo",
+   "homes": 1194,
+   "empty": 249,
+   "share": 20.9
+  }
+ ]
+}

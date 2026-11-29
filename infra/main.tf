@@ -312,7 +312,7 @@ resource "aws_route53_record" "caa" {
 }
 
 # =============================================================================
-# Email — Porkbun (the registrar) forwards hola@martinme.dev to a separate project inbox.
+# Email — Porkbun (the registrar) forwards martin@martinme.dev to a separate project inbox.
 # The forward itself is set in Porkbun's dashboard; DNS only points mail there.
 # allow_overwrite adopts records added by hand in the console.
 # =============================================================================
@@ -342,7 +342,7 @@ resource "aws_route53_record" "apex_txt" {
 
 # DMARC: receivers reject mail that claims to come from martinme.dev but doesn't. Nothing sends
 # as martinme.dev today (replies go out from a separate project inbox), so reject is safe.
-# Sending as hola@ later needs DKIM-signed mail from a real provider, or this will block it.
+# Sending as martin@ later needs DKIM-signed mail from a real provider, or this will block it.
 resource "aws_route53_record" "dmarc" {
   zone_id = aws_route53_zone.main.zone_id
   name    = "_dmarc.${var.domain_name}"
