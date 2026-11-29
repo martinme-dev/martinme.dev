@@ -9,6 +9,9 @@ from pathlib import Path
 import aggregate
 
 CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Safari/537.36'
+# Chrome on Android sends this reduced string, whatever the phone. In the first logs (2026-10-22 to
+# 2026-11-29) a crawler sent it too, from hosting networks.
+ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
 
 
 def record(**overrides):
@@ -73,6 +76,30 @@ class FiltersMachines(unittest.TestCase):
     def test_ignores_cloud_networks(self):
         # A browser string from an AWS address is a headless browser, not a person.
         self.assertEqual(aggregate.aggregate([record(asn='16509')]), {})
+
+    def test_ignores_the_hosting_networks_found_in_the_first_logs(self):
+        # Each sent a real browser's string, so only its network gives it away.
+        for asn in ['206560', '208137', '45090', '50300', '48090', '135377', '213790', '207957', '26548', '51747', '51396']:
+            self.assertEqual(aggregate.aggregate([record(asn=asn, **{'cs(User-Agent)': ANDROID})]), {}, asn)
+
+    def test_ignores_a_connection_on_no_known_network(self):
+        for asn in ['0', '-', '']:
+            self.assertEqual(aggregate.aggregate([record(asn=asn)]), {}, repr(asn))
+
+    def test_ignores_censys(self):
+        ua = 'Mozilla/5.0 (compatible; CensysInspect/1.1; +https://about.censys.io/)'
+        self.assertEqual(aggregate.aggregate([record(**{'cs(User-Agent)': ua})]), {})
+
+    def test_counts_the_crawlers_string_from_a_phone_carrier(self):
+        # The string alone can't tell a crawler from a phone: only the network can.
+        days = aggregate.aggregate([record(asn='28403', **{'cs(User-Agent)': ANDROID})])
+        self.assertEqual(days['2026-10-24']['views'], 1)
+
+    def test_counts_many_phones_that_send_one_string_from_one_carrier(self):
+        # A link shared in a group brings many phones with the same string on one carrier. Without
+        # addresses they look alike, so no rule may fold them into one machine.
+        days = aggregate.aggregate([record(asn='28403', **{'cs(User-Agent)': ANDROID}) for _ in range(40)])
+        self.assertEqual(days['2026-10-24']['views'], 40)
 
 
 class NormalizesPaths(unittest.TestCase):

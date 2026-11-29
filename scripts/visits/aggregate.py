@@ -25,7 +25,7 @@ CACHE = Path.home() / '.cache' / 'martinme-visits'
 MACHINE_AGENTS = re.compile(
     r'bot|crawl|spider|slurp|archiver|preview|externalhit|externalagent|whatsapp|telegram|discord|slack'
     r'|curl|wget|python|httpx|aiohttp|go-http|java/|okhttp|axios|node-fetch|undici|headless|lighthouse'
-    r'|monitor|uptime|scan|^-?$',
+    r'|monitor|uptime|scan|censys|^-?$',
     re.IGNORECASE,
 )
 # ...and headless browsers that don't are caught by their network: people browse from
@@ -41,10 +41,25 @@ CLOUD_NETWORKS = {
     '20473',  # Vultr
     '31898',  # Oracle
     '45102',  # Alibaba
-    '132203',  # Tencent
+    '132203', '45090',  # Tencent
     '51167',  # Contabo
     '12876',  # Scaleway
+    # Seen in the first logs, 2026-10-22 to 2026-11-29: hosting networks whose crawlers sent a real
+    # browser's user agent. Names from RIPE's registry.
+    '206560',  # Contrust Solutions
+    '208137',  # Feo Prest
+    '50300',  # CustodianDC
+    '48090',  # DMZHOST (Techoff)
+    '135377',  # UCloud
+    '213790',  # Limited Network
+    '207957',  # Serv.Host
+    '26548',  # PureVoltage
+    '51747',  # Internet Vikings
+    '51396',  # Pfcloud
 }
+# CloudFront writes 0 when it can't place a connection on any network. In those same logs, every such
+# view came from crawlers, and none from Mexico.
+UNKNOWN_NETWORKS = {'0', '-', ''}
 
 
 def is_page_view(rec):
@@ -55,7 +70,9 @@ def is_page_view(rec):
 
 
 def is_machine(rec):
-    return bool(MACHINE_AGENTS.search(unquote(rec['cs(User-Agent)']))) or rec['asn'] in CLOUD_NETWORKS
+    if MACHINE_AGENTS.search(unquote(rec['cs(User-Agent)'])):
+        return True
+    return rec['asn'] in CLOUD_NETWORKS or rec['asn'] in UNKNOWN_NETWORKS
 
 
 def page_path(stem):
