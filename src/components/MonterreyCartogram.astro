@@ -545,7 +545,8 @@ const client = es
 						<p>
 							Los límites son las AGEB urbanas del Marco Geoestadístico de INEGI hecho para el Censo 2020; los datos vienen
 							de los resultados por AGEB y manzana urbana de Nuevo León. El área metropolitana son los 18 municipios de la
-							Zona Metropolitana de Monterrey oficial. Cada AGEB se compara con la cifra oficial de su municipio. Las AGEB
+							Zona Metropolitana de Monterrey según la delimitación de 2015, la que el INEGI usa en los resultados del
+							Censo 2020. Cada AGEB se compara con la cifra oficial de su municipio. Las AGEB
 							tienen claves, no nombres de colonia, así que se identifican por clave y municipio.
 						</p>
 						<p>
@@ -589,11 +590,18 @@ const client = es
 						</p>
 						<p class="note">
 							Datos: INEGI, Censo de Población y Vivienda 2020 (resultados por AGEB y manzana urbana; Marco
-							Geoestadístico). Definición metropolitana: Metrópolis de México 2020 (SEDATU, CONAPO, INEGI). Algoritmo:
+							Geoestadístico). Definición metropolitana: la de SEDATU, CONAPO e INEGI con base en la Encuesta Intercensal 2015; su
+							publicación posterior, Metrópolis de México 2020, deja fuera a Abasolo e Hidalgo. Algoritmo:
 							Gastner, Seguy y More (2018), PNAS. Hecho con el mismo proceso que el
 							<a href="/cartogram">cartograma de México</a> (en inglés). Calles: INEGI. Ríos: © colaboradores de
 							OpenStreetMap (ODbL). Relieve: Copernicus DEM GLO-90, © DLR e.V. 2010-2014 y © Airbus Defence and Space GmbH
 							2014-2018, provisto bajo COPERNICUS por la Unión Europea y la ESA. Lugares: Wikidata.
+						</p>
+						<p class="note">
+							Corrección del 29 de noviembre de 2026: los porcentajes de viviendas deshabitadas y de uso temporal se
+							dividían entre un total que deja fuera las viviendas habitadas donde el censo no logró una entrevista,
+							así que salían más altos. Ahora se dividen entre todas las viviendas particulares, el total que publica el INEGI.
+							Los conteos y la forma del mapa no cambiaron.
 						</p>
 					</div>
 				) : (
@@ -625,7 +633,8 @@ const client = es
 						<p>
 							Boundaries are INEGI's urban census tracts (AGEB) from the Marco Geoestadistico made for the 2020 census;
 							values come from the census by tract and block for Nuevo Leon. The metro area is the 18 municipios of the
-							official Zona Metropolitana de Monterrey. Each tract is compared with its own municipio's official figure.
+							Zona Metropolitana de Monterrey in the 2015 delimitation, the one INEGI's 2020 census results use. Each
+							tract is compared with its own municipio's official figure.
 							Census tracts have codes, not neighborhood names, so tracts are labeled by code and municipio.
 						</p>
 						<p>
@@ -668,11 +677,17 @@ const client = es
 						</p>
 						<p class="note">
 							Data: INEGI, Censo de Poblacion y Vivienda 2020 (census by urban tract and block; Marco Geoestadistico).
-							Metro definition: Metropolis de Mexico 2020 (SEDATU, CONAPO, INEGI). Algorithm: Gastner, Seguy and More
+							Metro definition: the one by SEDATU, CONAPO and INEGI based on the Encuesta Intercensal 2015; their later
+							publication, Metropolis de Mexico 2020, leaves out Abasolo and Hidalgo. Algorithm: Gastner, Seguy and More
 							(2018), PNAS. Built with the same pipeline as the <a href="/cartogram">Mexico cartogram</a>. Streets: INEGI.
 							Rivers: © OpenStreetMap contributors (ODbL). Terrain: Copernicus DEM GLO-90, © DLR e.V. 2010-2014 and ©
 							Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA. Places:
 							Wikidata.
+						</p>
+						<p class="note">
+							Correction, 29 November 2026: the shares of empty homes and of homes for occasional use were divided by
+							a total that leaves out the inhabited homes where the census got no interview, so they read too high.
+							They are now divided by all private homes, the total INEGI publishes. The counts and the map's shapes did not change.
 						</p>
 					</div>
 				)}

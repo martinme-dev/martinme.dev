@@ -34,8 +34,10 @@ CENSUS_URL = ('https://www.inegi.org.mx/contenidos/programas/ccpv/2020/datosabie
               'ageb_mza_urbana_19_cpv2020_csv.zip')
 CENSUS_CSV = NL / 'census/ageb_mza_urbana_19_cpv2020/conjunto_de_datos/conjunto_de_datos_ageb_urbana_19_cpv2020.csv'
 
-# Zona Metropolitana de Monterrey, Metropolis de Mexico 2020 (SEDATU, CONAPO, INEGI): 18 municipios.
-# Their ITER populations sum to 5,341,177; the published total is 5,341,171.
+# The 18 municipios of the Zona Metropolitana de Monterrey in the delimitation that SEDATU, CONAPO and
+# INEGI based on the Encuesta Intercensal 2015, which INEGI's 2020 census results use: their ITER
+# populations sum to 5,341,177, against the 5,341,171 it printed. The later "Metropolis de Mexico 2020",
+# by the same three, lists 16: it took Abasolo and Hidalgo out.
 METRO = ['001', '006', '009', '010', '012', '018', '019', '021', '025', '026',
          '031', '039', '041', '045', '046', '047', '048', '049']
 SIMPLIFY_M, DENSIFY_M = 10, 150
@@ -44,11 +46,19 @@ FLOOR_FRAC = 2e-5  # minimum target as a share of each shape's total
 GATES = {'median_pct': 2, 'p90_pct': 5, 'weighted_pct': 3, 'overlap_pct': 0.5,
          'self_crossing_pct': 0.1, 'floor_extra_map_share_pct': 1}
 SHAPES = {'people': 'POBTOT', 'empty': 'VIVPAR_DES'}
+# All private homes. INEGI's own total, TVIVPAR, "excluye a las viviendas sin informacion de ocupantes":
+# it leaves out the inhabited homes where the census got no interview, 109,838 in Nuevo Leon. TVIVPARHAB
+# counts them and VIVPAR_HAB doesn't, so their difference adds them back. A share over TVIVPAR alone is
+# too high, and by far the most where few people answered.
+ALL_HOMES = 'TVIVPAR + TVIVPARHAB - VIVPAR_HAB'
+# INEGI, Censo 2020, "Presentacion de resultados. Nuevo Leon", slide "Viviendas particulares, habitadas,
+# deshabitadas y de uso temporal": what the state row has to give.
+PRINTED = {ALL_HOMES: 2037261, 'TVIVPARHAB': 1655256, 'VIVPAR_DES': 286185, 'VIVPAR_UT': 95820}
 
 # id, group, label, description, numerator, denominator (None = INEGI's own average), unit
 CATALOG = [
-    ('empty', 'Housing', 'Empty homes', 'Share of private homes that are uninhabited', 'VIVPAR_DES', 'TVIVPAR', '%'),
-    ('temporary', 'Housing', 'Homes for occasional use', 'Share of private homes used only part of the time', 'VIVPAR_UT', 'TVIVPAR', '%'),
+    ('empty', 'Housing', 'Empty homes', 'Share of private homes that are uninhabited', 'VIVPAR_DES', ALL_HOMES, '%'),
+    ('temporary', 'Housing', 'Homes for occasional use', 'Share of private homes used only part of the time', 'VIVPAR_UT', ALL_HOMES, '%'),
     ('crowding', 'Housing', 'People per room', 'Average occupants per room in occupied homes', 'PRO_OCUP_C', None, 'per room'),
     ('household', 'Housing', 'People per home', 'Average occupants per occupied home', 'PROM_OCUP', None, 'per home'),
     ('car', 'Market', 'Homes with a car', 'Share of occupied homes with a car or pickup truck', 'VPH_AUTOM', 'VIVPARH_CV', '%'),
@@ -114,24 +124,34 @@ def number(text):
         return None
 
 
+def count_of(row, name):
+    """A column of INEGI's row, or all private homes, which INEGI's file gives in three parts."""
+    if name != ALL_HOMES:
+        return number(row[name])
+    total, inhabited, interviewed = (number(row[c]) for c in ('TVIVPAR', 'TVIVPARHAB', 'VIVPAR_HAB'))
+    return None if None in (total, inhabited, interviewed) else total + inhabited - interviewed
+
+
 def census():
-    tracts, municipios = {}, {}
+    tracts, municipios, state = {}, {}, None
     with open(CENSUS_CSV, encoding='utf-8-sig') as f:
         for r in csv.DictReader(f):
+            if r['MUN'] == '000':
+                state = r  # the state's total row, to check the columns against what INEGI printed
             if r['MUN'] not in METRO:
                 continue
             if r['LOC'] == '0000' and r['AGEB'] == '0000' and r['MZA'] == '000':
                 municipios[r['MUN']] = r  # the municipio's official total row (all its tracts and blocks)
             elif r['AGEB'] != '0000' and r['MZA'] == '000':
                 tracts[r['ENTIDAD'] + r['MUN'] + r['LOC'] + r['AGEB']] = r
-    return tracts, municipios
+    return tracts, municipios, state
 
 
 def rate(row, numerator, denominator):
     num = number(row[numerator])
     if denominator is None:
         return num
-    den = number(row[denominator])
+    den = count_of(row, denominator)
     return None if num is None or not den else round(100 * num / den, 2)
 
 
@@ -219,8 +239,10 @@ def main():
     ensure_inputs()
     WORK.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
-    tracts, municipios = census()
+    tracts, municipios, state = census()
     assert len(municipios) == 18, 'expected the 18 metro municipios'
+    for what, printed in PRINTED.items():
+        assert count_of(state, what) == printed, f'state {what}: {count_of(state, what)}, INEGI printed {printed}'
     topology = build_topology()
     ids = [g['properties']['CVEGEO'] for g in topology['objects']['tracts']['geometries']]
     assert all(i in tracts for i in ids) and len(ids) == len(tracts) == 2185, 'tract boundaries and census disagree'
@@ -278,10 +300,10 @@ def main():
         'empty_homes': int(total_empty),
         'empty_top': [{'municipio': municipios[m]['NOM_MUN'], 'empty_share_pct': round(e / total_empty * 100, 1),
                        'people_share_pct': round(p / pop.sum() * 100, 1)} for m, (e, p) in top],
-        'tracts_over_30pct_empty': sum(1 for i in ids if (rate(tracts[i], 'VIVPAR_DES', 'TVIVPAR') or 0) > 30),
+        'tracts_over_30pct_empty': sum(1 for i in ids if (rate(tracts[i], 'VIVPAR_DES', ALL_HOMES) or 0) > 30),
         # Two different reasons a tract has no empty-home share: INEGI withheld a count, or it has no homes.
-        'empty_suppressed': sum(1 for i in ids if number(tracts[i]['VIVPAR_DES']) is None or number(tracts[i]['TVIVPAR']) is None),
-        'tracts_without_homes': sum(1 for i in ids if number(tracts[i]['TVIVPAR']) == 0),
+        'empty_suppressed': sum(1 for i in ids if number(tracts[i]['VIVPAR_DES']) is None or count_of(tracts[i], ALL_HOMES) is None),
+        'tracts_without_homes': sum(1 for i in ids if count_of(tracts[i], ALL_HOMES) == 0),
     }
 
     variables = {'source': 'INEGI, Censo de Poblacion y Vivienda 2020, census by urban tract (AGEB) and block, Nuevo Leon',
