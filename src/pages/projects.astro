@@ -9,6 +9,7 @@ import monterrey from '../assets/monterrey-cartogram/metrics.json';
 import monterreyVars from '../assets/monterrey-cartogram/variables.json';
 import licitaciones from '../data/licitaciones.json';
 import emptyHomes from '../assets/monterrey/empty-homes.json';
+import satListas from '../data/sat-listas.json';
 
 const posts = (await getCollection('blog'))
 	.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
@@ -221,6 +222,22 @@ const posts = (await getCollection('blog'))
 						<span class="tag">INEGI Census 2020</span>
 						<span class="tag">Census tracts (AGEB)</span>
 						<span class="tag">Open data</span>
+					</div>
+				</a>
+
+				<a href="/listas-sat" class="project-card featured">
+					<p class="card-label">Experiment</p>
+					<p class="card-title">Revisa RFC en las listas del SAT</p>
+					<p class="card-desc">
+						Check up to 50 Mexican tax IDs (RFC) against three lists that the SAT publishes, articles 69, 69-B and
+						69-B Bis: <span class="card-highlight">{Object.keys(satListas.rfc).length.toLocaleString('en-US')} RFC</span>
+						at the last refresh of its open data. The check runs in your browser, so the RFC you paste never leave it,
+						and no names are shown. In Spanish. Not an official site.
+					</p>
+					<div class="card-tags">
+						<span class="tag">Open data</span>
+						<span class="tag">SAT</span>
+						<span class="tag">In-browser</span>
 					</div>
 				</a>
 

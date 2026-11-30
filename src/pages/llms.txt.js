@@ -23,6 +23,7 @@ export async function GET(context) {
 			`- [Monterrey cartogram](${url('monterrey/')}): Metro Monterrey's urban census tracts, morphing from the land into its people and its empty homes (INEGI 2020 census). In Spanish: ${url('monterrey/es/')}`,
 			`- [Casas deshabitadas en Monterrey](${url('monterrey/casas-deshabitadas/')}): Map of the homes that the 2020 census found uninhabited in metro Monterrey, by urban census tract, with a CSV of every tract. Uninhabited is not the same as abandoned. In Spanish.`,
 			`- [Licitaciones públicas abiertas en México](${url('licitaciones/')}): The public tenders open on Compras MX, Mexico's procurement platform, from its open data, searchable by keyword, state and kind. In Spanish. Not an official site.`,
+			`- [Revisa RFC en las listas del SAT](${url('listas-sat/')}): Checks up to 50 Mexican tax IDs (RFC) against three lists that the SAT publishes as open data: article 69 (tax debts that are due), 69-B (presumed nonexistent operations, "EFOS") and 69-B Bis (tax losses transferred improperly), with each status and date. The check runs in the browser; no names are shown. In Spanish. Not an official site.`,
 		].join('\n'),
 		'## Optional',
 		[

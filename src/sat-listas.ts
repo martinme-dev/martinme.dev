@@ -1,0 +1,150 @@
+// The logic of /listas-sat, kept apart from the page so it can be tested without a browser:
+//   node --test src/sat-listas.test.ts
+// It reads the index that scripts/sat-listas/build.py writes, src/data/sat-listas.json. The check
+// runs in the visitor's browser, so the RFC they paste never leave it.
+
+const DAY = 86_400_000;
+// Central Mexico has kept one offset all year since 2022, the one build.py stamps on its dates.
+const MEXICO = -6 * 3_600_000;
+
+/** At most this many RFC are checked at once. */
+export const MAX = 50;
+/** Past this many days after the newest of the SAT's files, the page warns that its copy may be old. */
+export const STALE_AFTER = 45;
+
+/** The SAT's page that publishes the three lists and their files. */
+export const SAT_PAGE = 'https://www.sat.gob.mx/minisitio/DatosAbiertos/contribuyentes_publicados.html';
+
+/** A stage of an entry: its name, and its dates on the SAT's page and in the DOF ('' none, '?' unreadable). */
+export type Stage = [name: string, sat: string, dof: string];
+/** One row of one list: the list, the status, and the stages that have a date. */
+export type Entry = [list: string, status: string, stages: Stage[]];
+export type Index = Record<string, Entry[]>;
+export type Result = { rfc: string; entries: Entry[] };
+export type Read = { rfcs: string[]; extra: number; doubtful: string[] };
+/** Whether an RFC appears with some status against it, only with statuses in its favor, or not at all. */
+export type Standing = 'against' | 'favor' | 'clear';
+
+/** What each list is and what each status means, in plain words, from the SAT's own page. */
+export const LISTS: Record<string, { title: string; what: string; statuses: Record<string, string> }> = {
+	'69': {
+		title: 'Artículo 69: créditos fiscales exigibles',
+		what: 'Contribuyentes que el SAT publica por tener créditos fiscales exigibles. Es una de las listas del artículo 69 del Código Fiscal de la Federación; las demás (firmes, no localizados, cancelados y otras) no están en esta página.',
+		statuses: { Exigible: 'Aparece en la lista de créditos fiscales exigibles.' },
+	},
+	'69-B': {
+		title: 'Artículo 69-B: operaciones inexistentes (EFOS)',
+		what: 'Contribuyentes que, según el SAT, emitieron facturas sin tener los activos, el personal o la capacidad para hacer lo que facturaban, o que no fueron localizados. Es la lista que muchos llaman de EFOS o «lista negra».',
+		statuses: {
+			Presunto: 'El SAT presume que las operaciones de sus facturas no existen.',
+			Desvirtuado: 'Desvirtuó ante el SAT los hechos de la presunción.',
+			Definitivo: 'No desvirtuó la presunción, y el SAT lo publicó como definitivo.',
+			'Sentencia favorable': 'Obtuvo una sentencia a su favor.',
+		},
+	},
+	'69-B Bis': {
+		title: 'Artículo 69-B Bis: pérdidas fiscales transmitidas indebidamente',
+		what: 'Contribuyentes que, según el SAT, recibieron de forma indebida el derecho a disminuir pérdidas fiscales de otra sociedad, por una fusión, escisión, reestructura o cambio de accionistas.',
+		statuses: {
+			Definitivo: 'No desvirtuó la presunción, y el SAT lo publicó como definitivo.',
+			'Sentencia favorable': 'Obtuvo una sentencia a su favor.',
+		},
+	},
+};
+
+const RFC = /^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$/;
+const TOKEN = /[A-Z0-9Ñ&.-]+/g;
+// build.py's name for the one date of list 69, whose file doesn't say where it was published.
+const FIRST = 'Primera publicación';
+// The statuses in which the taxpayer cleared the presumption or won in court, as the SAT names them.
+const IN_FAVOR = new Set(['Desvirtuado', 'Sentencia favorable']);
+
+/** The text of an uploaded file. Excel's plain CSV is Windows-1252: read as UTF-8, an Ñ would turn one RFC into another. */
+export function decodeFile(bytes: Uint8Array): string {
+	try {
+		return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+	} catch {
+		return new TextDecoder('windows-1252').decode(bytes);
+	}
+}
+
+/** The RFC in what a visitor pasted or uploaded: in order, once each, at most MAX; and what looks like a mistyped one. */
+export function readRfcs(text: string): Read {
+	const found = new Set<string>();
+	const doubtful = new Set<string>();
+	for (const raw of text.normalize('NFC').toUpperCase().match(TOKEN) ?? []) {
+		const token = raw.replace(/[.-]/g, '');
+		if (RFC.test(token)) found.add(token);
+		else if (token.length >= 9 && token.length <= 15 && /[A-ZÑ&]/.test(token) && /([0-9].*){4}/.test(token)) {
+			doubtful.add(token);
+		}
+	}
+	const all = [...found];
+	return { rfcs: all.slice(0, MAX), extra: Math.max(0, all.length - MAX), doubtful: [...doubtful] };
+}
+
+/** Each RFC with its entries in the index; none for an RFC that isn't there. */
+export function check(index: Index, rfcs: string[]): Result[] {
+	return rfcs.map((rfc) => ({ rfc, entries: Object.hasOwn(index, rfc) ? index[rfc] : [] }));
+}
+
+/** A date of the index as Mexico writes it: 12/03/2019, or two joined by «y». */
+export function dateText(value: string): string {
+	if (value === '?') return 'fecha mal escrita en el archivo del SAT';
+	return value
+		.split(' ')
+		.filter(Boolean)
+		.map((iso) => iso.split('-').reverse().join('/'))
+		.join(' y ');
+}
+
+/** A stage in words, with where each date was published. */
+export function stageText([name, sat, dof]: Stage): string {
+	if (name === FIRST && !dof) return `${name}: ${dateText(sat)}`;
+	const parts = [];
+	if (sat) parts.push(sat === '?' ? 'fecha de la página del SAT mal escrita en su archivo' : `${dateText(sat)} en la página del SAT`);
+	if (dof) parts.push(dof === '?' ? 'fecha del DOF mal escrita en el archivo del SAT' : `${dateText(dof)} en el DOF`);
+	return `${name}: ${parts.join('; ')}`;
+}
+
+/** How current a list is: the date it states, or else its file's date (stamped in central Mexico's time). */
+export function listDate(list: { stated: string | null; modified: string }): string {
+	return list.stated ? `con información al ${dateText(list.stated)}` : `archivo del ${dateText(list.modified.slice(0, 10))}`;
+}
+
+/** Whether an RFC appears with some status against it, only with statuses in its favor, or not at all. */
+export function standing(result: Result): Standing {
+	if (!result.entries.length) return 'clear';
+	return result.entries.some(([, status]) => !IN_FAVOR.has(status)) ? 'against' : 'favor';
+}
+
+/** One line on what was found: with a status against them, only in their favor, or not at all. */
+export function summary(results: Result[]): string {
+	const n = results.length;
+	if (!n) return '';
+	const count: Record<Standing, number> = { against: 0, favor: 0, clear: 0 };
+	for (const result of results) count[standing(result)] += 1;
+	if (n === 1) {
+		if (count.against) return 'El RFC aparece en alguna de las tres listas.';
+		if (count.favor) return 'El RFC aparece solo como desvirtuado o con sentencia favorable.';
+		return 'El RFC no aparece en estas listas.';
+	}
+	if (count.against === n) return `Los ${n} RFC aparecen en alguna lista.`;
+	if (count.favor === n) return `Los ${n} RFC aparecen solo como desvirtuados o con sentencia favorable.`;
+	if (count.clear === n) return `Ninguno de los ${n} RFC aparece en estas listas.`;
+	const verb = (k: number) => (k === 1 ? 'aparece' : 'aparecen');
+	const parts = [];
+	if (count.against) parts.push(`${count.against} ${verb(count.against)} en alguna lista`);
+	if (count.favor) {
+		parts.push(`${count.favor} ${verb(count.favor)} solo como desvirtuado${count.favor === 1 ? '' : 's'} o con sentencia favorable`);
+	}
+	if (count.clear) parts.push(`${count.clear} no ${verb(count.clear)}`);
+	return `De ${n} RFC: ${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}.`;
+}
+
+const day = (ms: number) => Math.floor((ms + MEXICO) / DAY);
+
+/** Days since the newest of the files, by Mexico City's calendar. */
+export function ageInDays(files: string[], now: number): number {
+	return day(now) - Math.max(...files.map((file) => day(Date.parse(file))));
+}

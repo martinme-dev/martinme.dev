@@ -1,4 +1,6 @@
 User-agent: *
 Allow: /
+# The RFC behind /listas-sat are data for that page to read, not pages to index.
+Disallow: /_astro/sat-listas.
 
 Sitemap: https://martinme.dev/sitemap-index.xml
