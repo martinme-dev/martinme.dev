@@ -20,7 +20,7 @@ const counts = (list: (typeof lists)[number]) => {
 		.map(([status, n]) => `${fmt(n)} ${label(status, n)}`);
 	return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}` : parts[0];
 };
-const description = `Pega hasta ${MAX} RFC y ve si aparecen en las listas 69, 69-B (EFOS) y 69-B Bis del SAT, con su situación y la fecha de cada lista. Gratis y sin registro: la revisión corre en tu navegador. Sitio no oficial.`;
+const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 69, 69-B (EFOS) y 69-B Bis del SAT, con su situación y la fecha de cada lista. Gratis y sin registro: la revisión corre en tu navegador. Sitio no oficial.`;
 ---
 
 <!doctype html>
@@ -258,6 +258,44 @@ const description = `Pega hasta ${MAX} RFC y ve si aparecen en las listas 69, 69
 				text-underline-offset: 0.2em;
 			}
 
+			.listas .export {
+				display: grid;
+				gap: 0.5em;
+				margin-top: 1.2em;
+			}
+			.listas .export[hidden] {
+				display: none;
+			}
+			.listas .export button {
+				justify-self: start;
+				font: inherit;
+				font-size: 0.85em;
+				padding: 0.5em 1.2em;
+				color: var(--accent);
+				background: transparent;
+				border: 1px solid var(--accent);
+				border-radius: 10px;
+				cursor: pointer;
+			}
+			.listas .export button:focus-visible,
+			.listas .res summary:focus-visible {
+				outline: 2px solid var(--accent);
+				outline-offset: 2px;
+			}
+			.listas .res summary {
+				cursor: pointer;
+				font-size: 0.82em;
+				color: rgba(255, 255, 255, 0.85);
+			}
+			.listas .res .folded {
+				font-family: var(--mono);
+				font-size: 0.72em;
+				line-height: 1.7;
+				color: rgba(255, 255, 255, 0.75);
+				margin-top: 0.6em;
+				word-spacing: 0.4em;
+			}
+
 			.listas .notes {
 				margin-top: 3em;
 				font-size: 0.82em;
@@ -305,7 +343,7 @@ const description = `Pega hasta ${MAX} RFC y ve si aparecen en las listas 69, 69
 							>sitio no oficial
 						</p>
 						<p class="intro">
-							Pega hasta {MAX} RFC, o sube un archivo, y ve si aparecen en tres listas que publica el SAT: la del artículo
+							Pega hasta {fmt(MAX)} RFC, o sube un archivo, y ve si aparecen en tres listas que publica el SAT: la del artículo
 							69 (créditos fiscales exigibles), la del 69-B (operaciones inexistentes, la de los EFOS) y la del 69-B Bis
 							(pérdidas fiscales). La revisión se hace en tu navegador: los RFC que pegas no salen de tu computadora.
 							Hecho por <a href="/about">Martin Morales</a> con los datos abiertos del SAT. Es gratis, no pide registro y
@@ -327,7 +365,7 @@ const description = `Pega hasta ${MAX} RFC y ve si aparecen en las listas 69, 69
 							autocapitalize="characters"
 							spellcheck="false"
 							aria-describedby="pista"></textarea>
-						<p class="hint" id="pista">Hasta {MAX} a la vez. También sirve una columna copiada de Excel.</p>
+						<p class="hint" id="pista">Hasta {fmt(MAX)} a la vez. También sirve una columna copiada de Excel.</p>
 						<label for="archivo">O sube un archivo de texto o CSV</label>
 						<input id="archivo" type="file" accept=".txt,.csv,text/plain,text/csv" aria-describedby="pista-archivo" />
 						<p class="hint" id="pista-archivo">
@@ -343,6 +381,13 @@ const description = `Pega hasta ${MAX} RFC y ve si aparecen en las listas 69, 69
 						<div id="estado" role="status" aria-live="polite" translate="no">
 							<p class="count" id="cuenta"></p>
 							<p class="legend" id="nota" hidden></p>
+						</div>
+						<div class="export" id="exportar" hidden>
+							<button type="button" id="descargar" aria-describedby="pista-csv">Descargar el resultado (CSV)</button>
+							<p class="hint" id="pista-csv">
+								Con la situación de cada RFC, la fecha de cada lista, la hora de la revisión y la fuente. El archivo se arma
+								en tu navegador.
+							</p>
 						</div>
 						<ol class="list" id="lista" translate="no" data-modified={JSON.stringify(lists.map((list) => list.modified))}></ol>
 					</section>
@@ -411,15 +456,18 @@ const description = `Pega hasta ${MAX} RFC y ve si aparecen en las listas 69, 69
 				LISTS,
 				MAX,
 				SAT_PAGE,
+				SHOWN,
 				STALE_AFTER,
 				ageInDays,
 				check,
+				csvName,
 				decodeFile,
 				listDate,
 				readRfcs,
 				stageText,
 				standing,
 				summary,
+				toCsv,
 				type Entry,
 				type Index,
 				type Read,
@@ -436,6 +484,20 @@ const description = `Pega hasta ${MAX} RFC y ve si aparecen en las listas 69, 69
 			const note = document.getElementById('nota') as HTMLElement;
 			const list = document.getElementById('lista') as HTMLElement;
 			const notice = document.getElementById('aviso') as HTMLElement;
+			const exporter = document.getElementById('exportar') as HTMLElement;
+			const download = document.getElementById('descargar') as HTMLButtonElement;
+			const fmt = (n: number) => n.toLocaleString('en-US');
+			// What the last check found, and when, kept only in this page, for the CSV.
+			let last: { results: Result[]; lists: List[]; read: Read; now: number } | null = null;
+			// Each check, or rejected file, takes a number; a check still loading when a newer one starts shows nothing.
+			let current = 0;
+
+			// A new check, or a failed one, hides the last result's download.
+			function forget() {
+				exporter.hidden = true;
+				last = null;
+				return ++current;
+			}
 			const BIGGEST = 2 * 1024 * 1024; // bytes; a list of RFC is far smaller
 
 			// The index is fetched from this site on the first check, and never with the RFC in the request.
@@ -502,6 +564,18 @@ const description = `Pega hasta ${MAX} RFC y ve si aparecen en las listas 69, 69
 				return item;
 			}
 
+			// Past SHOWN results, the RFC not found go in one folded line, and the list shows the ones that appear.
+			function folded(clear: Result[]): HTMLElement {
+				const item = el('li', 'res clear');
+				const more = el('details');
+				more.append(
+					el('summary', '', `${fmt(clear.length)} RFC no ${clear.length === 1 ? 'aparece' : 'aparecen'} en estas listas`),
+					el('p', 'folded', clear.map((result) => result.rfc).join(' ')),
+				);
+				item.append(more);
+				return item;
+			}
+
 			// The status region is emptied first and filled a moment later, so a screen reader announces
 			// even a message that repeats the last one.
 			let saying = 0;
@@ -518,6 +592,7 @@ const description = `Pega hasta ${MAX} RFC y ve si aparecen en las listas 69, 69
 
 			async function run(read: Read, where: string) {
 				list.replaceChildren();
+				const mine = forget();
 				if (!read.rfcs.length) {
 					say(
 						`No encontré ningún RFC en ${where}.`,
@@ -530,6 +605,7 @@ const description = `Pega hasta ${MAX} RFC y ve si aparecen en las listas 69, 69
 				try {
 					data = await load();
 				} catch (problem) {
+					if (mine !== current) return;
 					say(
 						(problem as Error).message === '404'
 							? 'Esta página se actualizó: recárgala para revisar con las listas nuevas.'
@@ -537,23 +613,48 @@ const description = `Pega hasta ${MAX} RFC y ve si aparecen en las listas 69, 69
 					);
 					return;
 				}
+				if (mine !== current) return;
 				try {
 					const lists = new Map(data.lists.map((info) => [info.key, info]));
 					const results = check(data.rfc, read.rfcs);
-					list.replaceChildren(...results.map((result) => row(result, lists)));
+					if (results.length > SHOWN) {
+						const clear = results.filter((result) => standing(result) === 'clear');
+						const found = results.filter((result) => standing(result) !== 'clear');
+						list.replaceChildren(...found.map((result) => row(result, lists)), ...(clear.length ? [folded(clear)] : []));
+					} else {
+						list.replaceChildren(...results.map((result) => row(result, lists)));
+					}
+					last = { results, lists: data.lists, read, now: Date.now() };
+					exporter.hidden = false;
 					const more = [];
-					if (read.extra) more.push(`Revisé los primeros ${MAX}; ${read.extra} quedaron sin revisar.`);
+					if (read.extra) more.push(`Revisé los primeros ${fmt(MAX)}; ${fmt(read.extra)} quedaron sin revisar.`);
 					if (read.doubtful.length) {
 						const shown = read.doubtful.slice(0, 10).join(', ');
-						const rest = read.doubtful.length > 10 ? ` y ${read.doubtful.length - 10} más` : '';
+						const rest = read.doubtful.length > 10 ? ` y ${fmt(read.doubtful.length - 10)} más` : '';
 						more.push(`Esto no tiene forma de RFC completo, así que no lo revisé: ${shown}${rest}.`);
 					}
 					say(summary(results), more.join(' '));
 				} catch {
 					list.replaceChildren();
+					forget();
 					say('Algo falló al revisar. Recarga la página e intenta de nuevo.');
 				}
 			}
+
+			// The CSV is made here and handed to the browser as a file: nothing is sent anywhere.
+			// The mark at its start tells Excel the file is UTF-8, so an Ñ stays an Ñ.
+			download.addEventListener('click', () => {
+				if (!last) return;
+				const { results, lists, read, now } = last;
+				const file = new Blob(['\uFEFF', toCsv(results, lists, now, read)], { type: 'text/csv;charset=utf-8' });
+				const url = URL.createObjectURL(file);
+				const link = document.createElement('a');
+				link.href = url;
+				link.download = csvName(now);
+				link.click();
+				// Safari can still be reading the file a second later.
+				window.setTimeout(() => URL.revokeObjectURL(url), 40_000);
+			});
 
 			form.addEventListener('submit', (event) => {
 				event.preventDefault();
@@ -566,11 +667,13 @@ const description = `Pega hasta ${MAX} RFC y ve si aparecen en las listas 69, 69
 				if (!file) return;
 				if (/\.xlsx?$/i.test(file.name)) {
 					list.replaceChildren();
+					forget();
 					say('Ese archivo es de Excel.', 'Guárdalo como CSV (Archivo, Guardar como, CSV) y súbelo de nuevo.');
 					return;
 				}
 				if (file.size > BIGGEST) {
 					list.replaceChildren();
+					forget();
 					say('El archivo es muy grande.', `Sube uno de hasta 2 MB, o pega los RFC.`);
 					return;
 				}

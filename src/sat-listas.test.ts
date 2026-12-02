@@ -7,8 +7,10 @@ import { describe, it } from 'node:test';
 import {
 	MAX,
 	STALE_AFTER,
+	SAT_PAGE,
 	ageInDays,
 	check,
+	csvName,
 	dateText,
 	decodeFile,
 	listDate,
@@ -16,6 +18,7 @@ import {
 	stageText,
 	standing,
 	summary,
+	toCsv,
 } from './sat-listas.ts';
 
 describe('readRfcs', () => {
@@ -52,11 +55,15 @@ describe('readRfcs', () => {
 	});
 
 	it(`checks at most ${MAX} and counts the rest`, () => {
-		const many = Array.from({ length: 53 }, (_, n) => `AAA0101${String(n).padStart(2, '0')}AA1`);
+		const many = Array.from({ length: MAX + 3 }, (_, n) => `AAA${String(n).padStart(6, '0')}AA1`);
 		const read = readRfcs(many.join('\n'));
-		assert.equal(read.rfcs.length, 50);
-		assert.equal(read.rfcs[49], 'AAA010149AA1');
+		assert.equal(read.rfcs.length, MAX);
+		assert.equal(read.rfcs[MAX - 1], many[MAX - 1]);
 		assert.equal(read.extra, 3);
+	});
+
+	it('takes the hundreds of suppliers an accountant can have', () => {
+		assert.ok(MAX >= 1000);
 	});
 
 	it('counts a repeated RFC once against the limit', () => {
@@ -163,6 +170,14 @@ describe('standing and summary', () => {
 		assert.equal(summary([clear, clear]), 'Ninguno de los 2 RFC aparece en estas listas.');
 	});
 
+	it('writes large counts as the page does, with a comma', () => {
+		assert.equal(summary(Array(1000).fill(clear)), 'Ninguno de los 1,000 RFC aparece en estas listas.');
+		assert.equal(
+			summary([...Array(1200).fill(clear), against]),
+			'De 1,201 RFC: 1 aparece en alguna lista y 1,200 no aparecen.',
+		);
+	});
+
 	it('speaks of one RFC as one', () => {
 		assert.equal(summary([against]), 'El RFC aparece en alguna de las tres listas.');
 		assert.equal(summary([favor]), 'El RFC aparece solo como desvirtuado o con sentencia favorable.');
@@ -183,5 +198,87 @@ describe('ageInDays', () => {
 
 	it(`passes ${STALE_AFTER} days ${STALE_AFTER} days after the newest file`, () => {
 		assert.equal(ageInDays(files, Date.parse('2027-01-09T12:00:00-06:00')), STALE_AFTER);
+	});
+});
+
+describe('toCsv', () => {
+	const lists = [
+		{ key: '69', stated: null, modified: '2026-11-25T20:33:50-06:00' },
+		{ key: '69-B', stated: '2026-10-31', modified: '2026-11-18T10:20:34-06:00' },
+	];
+	const now = Date.parse('2026-12-02T09:05:00Z'); // 03:05 in Mexico City
+	const against = { rfc: 'PRU850505CD2', entries: [['69-B', 'Definitivo', [['Presunto', '2019-03-12', '2019-03-25'], ['Definitivo', '', '2019-07-25']]]] as never };
+	const favor = { rfc: 'FIC991231EF3', entries: [['69-B', 'Sentencia favorable', []]] as never };
+	const clear = { rfc: 'CCC010101CC3', entries: [] };
+	const rows = (csv: string) => csv.split('\r\n');
+
+	it('gives a header, one row per entry and one per RFC not found, in order, with CRLF', () => {
+		const lines = rows(toCsv([against, clear, favor], lists, now));
+		assert.equal(lines[0], '"RFC","Resultado","Lista","Situación","Etapas","Datos del SAT","Revisado (hora de la Ciudad de México)","Fuente"');
+		assert.equal(lines.length, 5); // header, three rows, and the empty string after the last CRLF
+		assert.equal(lines[4], '');
+		assert.deepEqual(lines.slice(1, 4).map((line) => line.split('","')[0]), ['"PRU850505CD2', '"CCC010101CC3', '"FIC991231EF3']);
+	});
+
+	it('says what was found, with the stages, the list date, the time and the source', () => {
+		const [, row] = rows(toCsv([against], lists, now));
+		assert.equal(
+			row,
+			[
+				'PRU850505CD2',
+				'Aparece',
+				'69-B',
+				'Definitivo',
+				'Presunto: 12/03/2019 en la página del SAT; 25/03/2019 en el DOF | Definitivo: 25/07/2019 en el DOF',
+				'69-B, con información al 31/10/2026',
+				'2026-12-02 03:05',
+				SAT_PAGE,
+			]
+				.map((cell) => `"${cell}"`)
+				.join(','),
+		);
+	});
+
+	it('marks a status in its favor apart, and names every list checked for an RFC not found', () => {
+		const [, inFavor, notFound] = rows(toCsv([favor, clear], lists, now));
+		assert.ok(inFavor.startsWith('"FIC991231EF3","Solo a su favor","69-B","Sentencia favorable",""'));
+		assert.ok(notFound.startsWith('"CCC010101CC3","No aparece","","","","69, archivo del 25/11/2026 · 69-B, con información al 31/10/2026"'));
+	});
+
+	it("gives every row of an RFC that RFC's result, as its mark on the page does", () => {
+		const mixed = { rfc: 'BBB010101BB2', entries: [['69-B', 'Sentencia favorable', []], ['69-B', 'Definitivo', []]] as never };
+		const [, first, second] = rows(toCsv([mixed], lists, now));
+		assert.ok(first.startsWith('"BBB010101BB2","Aparece","69-B","Sentencia favorable"'));
+		assert.ok(second.startsWith('"BBB010101BB2","Aparece","69-B","Definitivo"'));
+	});
+
+	it('doubles quotes, and keeps a spreadsheet from reading a cell as a formula', () => {
+		const odd = { rfc: 'EMP010101AB1', entries: [['69-B', '=HYPERLINK("x")', [['@Etapa', '', '']]]] as never };
+		const [, row] = rows(toCsv([odd], lists, now));
+		assert.ok(row.includes(`"'=HYPERLINK(""x"")"`));
+		assert.ok(row.includes(`"'@Etapa: "`));
+		for (const status of [' =1+1', '\n=1+1', '＝1+1', '\t1', '-1', '+1']) {
+			const [, guarded] = rows(toCsv([{ rfc: 'EMP010101AB1', entries: [['69-B', status, []]] as never }], lists, now));
+			assert.ok(guarded.includes(`"'${status}"`), JSON.stringify(status));
+		}
+	});
+
+	it('ends with what was not checked, so the file says it is partial', () => {
+		const lines = rows(toCsv([clear], lists, now, { extra: 1200, doubtful: ['EMP01010AB1'] }));
+		assert.equal(lines.length, 5);
+		assert.ok(lines[2].startsWith('"EMP01010AB1","No revisado: no tiene forma de RFC completo",'));
+		assert.ok(lines[3].startsWith(`"","No revisados: 1,200 RFC después de los primeros ${MAX.toLocaleString('en-US')}",`));
+		assert.ok(lines[3].includes('"2026-12-02 03:05"'));
+	});
+
+	it('gives nothing but the header for no results', () => {
+		assert.equal(rows(toCsv([], lists, now)).length, 2);
+	});
+});
+
+describe('csvName', () => {
+	it("names the file by the day of the check, by Mexico City's calendar", () => {
+		assert.equal(csvName(Date.parse('2026-12-02T09:05:00Z')), 'listas-sat-2026-12-02.csv');
+		assert.equal(csvName(Date.parse('2026-12-03T01:00:00Z')), 'listas-sat-2026-12-02.csv');
 	});
 });

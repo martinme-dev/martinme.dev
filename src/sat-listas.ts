@@ -7,8 +7,10 @@ const DAY = 86_400_000;
 // Central Mexico has kept one offset all year since 2022, the one build.py stamps on its dates.
 const MEXICO = -6 * 3_600_000;
 
-/** At most this many RFC are checked at once. */
-export const MAX = 50;
+/** At most this many RFC are checked at once: an accountant's clients can have hundreds of suppliers. */
+export const MAX = 1000;
+/** Past this many results, the page lists only the RFC that appear, and folds the rest into one line. */
+export const SHOWN = 50;
 /** Past this many days after the newest of the SAT's files, the page warns that its copy may be old. */
 export const STALE_AFTER = 45;
 
@@ -122,6 +124,7 @@ export function standing(result: Result): Standing {
 export function summary(results: Result[]): string {
 	const n = results.length;
 	if (!n) return '';
+	const fmt = (k: number) => k.toLocaleString('en-US');
 	const count: Record<Standing, number> = { against: 0, favor: 0, clear: 0 };
 	for (const result of results) count[standing(result)] += 1;
 	if (n === 1) {
@@ -129,17 +132,17 @@ export function summary(results: Result[]): string {
 		if (count.favor) return 'El RFC aparece solo como desvirtuado o con sentencia favorable.';
 		return 'El RFC no aparece en estas listas.';
 	}
-	if (count.against === n) return `Los ${n} RFC aparecen en alguna lista.`;
-	if (count.favor === n) return `Los ${n} RFC aparecen solo como desvirtuados o con sentencia favorable.`;
-	if (count.clear === n) return `Ninguno de los ${n} RFC aparece en estas listas.`;
+	if (count.against === n) return `Los ${fmt(n)} RFC aparecen en alguna lista.`;
+	if (count.favor === n) return `Los ${fmt(n)} RFC aparecen solo como desvirtuados o con sentencia favorable.`;
+	if (count.clear === n) return `Ninguno de los ${fmt(n)} RFC aparece en estas listas.`;
 	const verb = (k: number) => (k === 1 ? 'aparece' : 'aparecen');
 	const parts = [];
-	if (count.against) parts.push(`${count.against} ${verb(count.against)} en alguna lista`);
+	if (count.against) parts.push(`${fmt(count.against)} ${verb(count.against)} en alguna lista`);
 	if (count.favor) {
-		parts.push(`${count.favor} ${verb(count.favor)} solo como desvirtuado${count.favor === 1 ? '' : 's'} o con sentencia favorable`);
+		parts.push(`${fmt(count.favor)} ${verb(count.favor)} solo como desvirtuado${count.favor === 1 ? '' : 's'} o con sentencia favorable`);
 	}
-	if (count.clear) parts.push(`${count.clear} no ${verb(count.clear)}`);
-	return `De ${n} RFC: ${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}.`;
+	if (count.clear) parts.push(`${fmt(count.clear)} no ${verb(count.clear)}`);
+	return `De ${fmt(n)} RFC: ${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}.`;
 }
 
 const day = (ms: number) => Math.floor((ms + MEXICO) / DAY);
@@ -147,4 +150,60 @@ const day = (ms: number) => Math.floor((ms + MEXICO) / DAY);
 /** Days since the newest of the files, by Mexico City's calendar. */
 export function ageInDays(files: string[], now: number): number {
 	return day(now) - Math.max(...files.map((file) => day(Date.parse(file))));
+}
+
+/** The date and time of a check in central Mexico's time, written 2026-12-02 03:05 so no spreadsheet reads day for month. */
+function checkedAt(now: number): string {
+	return new Date(now + MEXICO).toISOString().slice(0, 16).replace('T', ' ');
+}
+
+/** The name of the file a check is saved in, by the day of the check: listas-sat-2026-12-02.csv. */
+export function csvName(now: number): string {
+	return `listas-sat-${new Date(now + MEXICO).toISOString().slice(0, 10)}.csv`;
+}
+
+// A spreadsheet may read a cell that starts with one of these, after spaces, as a formula; a leading ' keeps it text.
+const FORMULA = /^[\s\u3000]*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20]|^[\t\r\n]/;
+const cell = (value: string) => `"${(FORMULA.test(value) ? `'${value}` : value).replaceAll('"', '""')}"`;
+
+/**
+ * The result of a check as CSV, for the visitor to keep: one row per entry (each with its RFC's result), one per RFC not found,
+ * with the date of each list, when the check was made and where the data comes from. Built in the
+ * browser, so nothing leaves it.
+ */
+export function toCsv(
+	results: Result[],
+	lists: { key: string; stated: string | null; modified: string }[],
+	now: number,
+	left: { extra: number; doubtful: string[] } = { extra: 0, doubtful: [] },
+): string {
+	const dates = new Map(lists.map((list) => [list.key, `${list.key}, ${listDate(list)}`]));
+	const when = checkedAt(now);
+	const RESULT: Record<Standing, string> = { against: 'Aparece', favor: 'Solo a su favor', clear: 'No aparece' };
+	const lines = [['RFC', 'Resultado', 'Lista', 'Situación', 'Etapas', 'Datos del SAT', 'Revisado (hora de la Ciudad de México)', 'Fuente']];
+	for (const result of results) {
+		if (!result.entries.length) {
+			lines.push([result.rfc, RESULT.clear, '', '', '', [...dates.values()].join(' · '), when, SAT_PAGE]);
+		}
+		for (const entry of result.entries) {
+			const [key, status, stages] = entry;
+			lines.push([
+				result.rfc,
+				RESULT[standing(result)],
+				key,
+				status,
+				stages.map(stageText).join(' | '),
+				dates.get(key) ?? key,
+				when,
+				SAT_PAGE,
+			]);
+		}
+	}
+	// What was not checked goes at the end, so a file kept as a record says it is partial.
+	for (const token of left.doubtful) lines.push([token, 'No revisado: no tiene forma de RFC completo', '', '', '', '', when, '']);
+	if (left.extra) {
+		const n = (k: number) => k.toLocaleString('en-US');
+		lines.push(['', `No revisados: ${n(left.extra)} RFC después de los primeros ${n(MAX)}`, '', '', '', '', when, '']);
+	}
+	return lines.map((line) => line.map(cell).join(',')).join('\r\n') + '\r\n';
 }
