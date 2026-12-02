@@ -9,11 +9,14 @@ import {
 	STALE_AFTER,
 	SAT_PAGE,
 	ageInDays,
+	changeText,
 	check,
+	compare,
 	csvName,
 	dateText,
 	decodeFile,
 	listDate,
+	readPrevious,
 	readRfcs,
 	stageText,
 	standing,
@@ -230,7 +233,7 @@ describe('toCsv', () => {
 				'69-B',
 				'Definitivo',
 				'Presunto: 12/03/2019 en la página del SAT; 25/03/2019 en el DOF | Definitivo: 25/07/2019 en el DOF',
-				'69-B, con información al 31/10/2026',
+				'69, archivo del 25/11/2026 · 69-B, con información al 31/10/2026',
 				'2026-12-02 03:05',
 				SAT_PAGE,
 			]
@@ -239,7 +242,7 @@ describe('toCsv', () => {
 		);
 	});
 
-	it('marks a status in its favor apart, and names every list checked for an RFC not found', () => {
+	it('marks a status in its favor apart, and names every list checked on every row', () => {
 		const [, inFavor, notFound] = rows(toCsv([favor, clear], lists, now));
 		assert.ok(inFavor.startsWith('"FIC991231EF3","Solo a su favor","69-B","Sentencia favorable",""'));
 		assert.ok(notFound.startsWith('"CCC010101CC3","No aparece","","","","69, archivo del 25/11/2026 · 69-B, con información al 31/10/2026"'));
@@ -280,5 +283,120 @@ describe('csvName', () => {
 	it("names the file by the day of the check, by Mexico City's calendar", () => {
 		assert.equal(csvName(Date.parse('2026-12-02T09:05:00Z')), 'listas-sat-2026-12-02.csv');
 		assert.equal(csvName(Date.parse('2026-12-03T01:00:00Z')), 'listas-sat-2026-12-02.csv');
+	});
+});
+
+describe('readPrevious and compare', () => {
+	const before = [
+		{ key: '69', stated: null, modified: '2026-11-25T20:33:50-06:00' },
+		{ key: '69-B', stated: '2026-10-31', modified: '2026-11-18T10:20:34-06:00' },
+	];
+	const after = [
+		{ key: '69', stated: null, modified: '2026-11-25T20:33:50-06:00' },
+		{ key: '69-B', stated: '2026-11-30', modified: '2026-12-20T10:00:00-06:00' },
+	];
+	const then = Date.parse('2026-12-02T09:05:00Z');
+	const presunto = { rfc: 'PRU850505CD2', entries: [['69-B', 'Presunto', [['Presunto', '2026-11-20', '']]]] as never };
+	const definitivo = { rfc: 'PRU850505CD2', entries: [['69-B', 'Definitivo', [['Definitivo', '2026-12-15', '']]]] as never };
+	const fresh = { rfc: 'NUE010101AA1', entries: [['69', 'Exigible', []]] as never };
+	const clear = (rfc: string) => ({ rfc, entries: [] });
+	const favor = { rfc: 'FIC991231EF3', entries: [['69-B', 'Sentencia favorable', []]] as never };
+	const csv = '\uFEFF' + toCsv([presunto, clear('NUE010101AA1'), favor, clear('CCC010101CC3')], before, then, { extra: 0, doubtful: ['EMP01010AB1'] });
+
+	it('reads a CSV this page made: when, the lists, and each RFC with what it had', () => {
+		const prev = readPrevious(csv)!;
+		assert.equal(prev.when, '2026-12-02 03:05');
+		assert.deepEqual(prev.lists, { '69': '69, archivo del 25/11/2026', '69-B': '69-B, con información al 31/10/2026' });
+		assert.deepEqual(prev.rfcs, ['PRU850505CD2', 'NUE010101AA1', 'FIC991231EF3', 'CCC010101CC3']);
+		assert.deepEqual(prev.had.get('PRU850505CD2'), ['69-B|Presunto']);
+		assert.deepEqual(prev.had.get('NUE010101AA1'), []);
+	});
+
+	it('reads it after Excel saved it again, quoting only what has a comma', () => {
+		const plain = csv.replace(/"([^",]*)"/g, '$1').replaceAll('2026-12-02 03:05', '02/12/2026 03:05');
+		const prev = readPrevious(plain)!;
+		assert.equal(prev.rfcs.length, 4);
+		assert.equal(prev.when, '02/12/2026 03:05');
+		assert.deepEqual(prev.had.get('PRU850505CD2'), ['69-B|Presunto']);
+		assert.equal(prev.lists['69-B'], '69-B, con información al 31/10/2026');
+	});
+
+	it('reads one saved with semicolons, as Excel in some languages does', () => {
+		const semi = '\uFEFFRFC;Resultado;Lista;Situación;Etapas;Datos del SAT;Revisado (hora de la Ciudad de México);Fuente\r\nPRU850505CD2;Aparece;69-B;Presunto;;69-B, con información al 31/10/2026;2026-12-02 03:05;x\r\n';
+		assert.deepEqual(readPrevious(semi)!.had.get('PRU850505CD2'), ['69-B|Presunto']);
+	});
+
+	it('reads it pasted from Excel, with tabs, in another Unicode form, and in lowercase', () => {
+		const tabs = csv.replace(/"/g, '').replaceAll(',', '\t').replaceAll('69\t archivo', '69, archivo').replaceAll('69-B\t con', '69-B, con');
+		assert.deepEqual(readPrevious(tabs)!.had.get('PRU850505CD2'), ['69-B|Presunto']);
+		const nfd = csv.normalize('NFD');
+		assert.equal(readPrevious(nfd)!.lists['69-B'], '69-B, con información al 31/10/2026');
+		assert.deepEqual(readPrevious(csv.replace('"PRU850505CD2"', '"pru850505cd2 "'))!.rfcs[0], 'PRU850505CD2');
+		const spaced = ' RFC;Resultado;Lista;Situación\r\nPRU850505CD2;Aparece;69-B;Presunto\r\n';
+		assert.deepEqual(readPrevious(spaced)!.had.get('PRU850505CD2'), ['69-B|Presunto']);
+	});
+
+	it('is null for any other file, and for a short row, without failing', () => {
+		assert.equal(readPrevious('RFC,Resultado,Lista,Situación\nPRU850505CD2'), null);
+		assert.equal(readPrevious('RFC,Proveedor\nPRU850505CD2,Empresa'), null);
+		assert.equal(readPrevious('PRU850505CD2'), null);
+		assert.equal(readPrevious(''), null);
+	});
+
+	it('tells who appears for the first time, whose situation changed, who left, and who stayed the same', () => {
+		const prev = readPrevious(csv)!;
+		const changes = compare(prev, [definitivo, fresh, clear('FIC991231EF3'), clear('CCC010101CC3'), clear('OTR010101AA1')]);
+		assert.deepEqual(Object.fromEntries(changes), {
+			PRU850505CD2: 'changed',
+			NUE010101AA1: 'new',
+			FIC991231EF3: 'gone',
+			CCC010101CC3: 'same',
+		});
+	});
+
+	it('counts a record that disappeared, though its status is still there', () => {
+		const twice = { rfc: 'PRU850505CD2', entries: [['69-B', 'Presunto', []], ['69-B', 'Presunto', []]] as never };
+		const prev = readPrevious(toCsv([twice], before, then))!;
+		assert.deepEqual(Object.fromEntries(compare(prev, [presunto])), { PRU850505CD2: 'changed' });
+		assert.deepEqual(Object.fromEntries(compare(prev, [twice])), { PRU850505CD2: 'same' });
+	});
+
+	it('speaks of one RFC as one, and of none', () => {
+		const prev = readPrevious(toCsv([presunto], before, then))!;
+		assert.equal(
+			changeText(prev, compare(prev, [definitivo]), after),
+			'Desde tu revisión del 2026-12-02 03:05, el SAT actualizó la lista 69-B. El RFC de entonces cambió de situación.',
+		);
+		assert.equal(
+			changeText(prev, compare(prev, [presunto]), before),
+			'Desde tu revisión del 2026-12-02 03:05, las listas de esta página no han cambiado, y el RFC de entonces tampoco.',
+		);
+		assert.equal(
+			changeText(prev, compare(prev, [fresh]), before),
+			'Desde tu revisión del 2026-12-02 03:05, las listas de esta página no han cambiado. Ninguno de los RFC de entonces se revisó esta vez.',
+		);
+	});
+
+	it('does not claim a list stayed the same when the file has no date for it, nor a blank date', () => {
+		const bare = 'RFC,Resultado,Lista,Situación\r\nPRU850505CD2,Aparece,69-B,Presunto\r\n';
+		const prev = readPrevious(bare)!;
+		assert.equal(
+			changeText(prev, compare(prev, [presunto]), before),
+			'Desde tu revisión anterior, no se sabe si el SAT actualizó las listas 69 y 69-B: tu archivo no trae su fecha. El RFC de entonces no cambió.',
+		);
+	});
+
+	it('says what changed in one line, and which lists the SAT updated in between', () => {
+		const prev = readPrevious(csv)!;
+		const changes = compare(prev, [definitivo, fresh, clear('FIC991231EF3'), clear('CCC010101CC3')]);
+		assert.equal(
+			changeText(prev, changes, after),
+			'Desde tu revisión del 2026-12-02 03:05, el SAT actualizó la lista 69-B. De los 4 RFC de entonces: 1 aparece por primera vez, 1 cambió de situación y 1 ya no aparece.',
+		);
+		const same = compare(prev, [presunto, clear('NUE010101AA1'), favor, clear('CCC010101CC3')]);
+		assert.equal(
+			changeText(prev, same, before),
+			'Desde tu revisión del 2026-12-02 03:05, las listas de esta página no han cambiado, y ninguno de los 4 RFC cambió.',
+		);
 	});
 });

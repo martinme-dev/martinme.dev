@@ -202,6 +202,12 @@ const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 6
 				border-color: var(--accent);
 				color: var(--accent);
 			}
+			.listas .res .badge.change {
+				border-color: var(--accent);
+				color: #0b0f19;
+				background: var(--accent);
+				margin-left: 0.5em;
+			}
 			.listas .res.clear .badge {
 				border-color: transparent;
 				padding-left: 0;
@@ -369,7 +375,8 @@ const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 6
 						<label for="archivo">O sube un archivo de texto o CSV</label>
 						<input id="archivo" type="file" accept=".txt,.csv,text/plain,text/csv" aria-describedby="pista-archivo" />
 						<p class="hint" id="pista-archivo">
-							Si es de Excel, guárdalo antes como CSV. El archivo se lee en tu navegador y no se sube a ningún lado.
+							Si es de Excel, guárdalo antes como CSV. Si subes el CSV que descargaste aquí en una revisión anterior, la
+							página te dice qué cambió desde entonces. El archivo se lee en tu navegador y no se sube a ningún lado.
 						</p>
 						<button type="submit">Revisar</button>
 						<p class="legend">Datos del SAT: {lists.map((list) => `${list.key}, ${listDate(list)}`).join(' · ')}.</p>
@@ -386,7 +393,7 @@ const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 6
 							<button type="button" id="descargar" aria-describedby="pista-csv">Descargar el resultado (CSV)</button>
 							<p class="hint" id="pista-csv">
 								Con la situación de cada RFC, la fecha de cada lista, la hora de la revisión y la fuente. El archivo se arma
-								en tu navegador.
+								en tu navegador. Guárdalo: la próxima vez, súbelo aquí y verás qué cambió.
 							</p>
 						</div>
 						<ol class="list" id="lista" translate="no" data-modified={JSON.stringify(lists.map((list) => list.modified))}></ol>
@@ -424,7 +431,8 @@ const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 6
 						<p>
 							<strong>Qué guarda esta página.</strong> De los archivos del SAT solo toma el RFC, la lista, la situación y
 							las fechas. No muestra nombres ni busca por nombre: responde solo por los RFC que tú traes. Tampoco guarda
-							lo que pegas o subes, porque la revisión corre en tu navegador. Puedes comprobarlo: después de tu primera
+							lo que pegas o subes, porque la revisión corre en tu navegador. Para decirte qué cambió desde tu revisión
+							anterior, lee el CSV que tú guardaste; de su lado no guarda nada. Puedes comprobarlo: después de tu primera
 							revisión, desconecta tu internet y sigue revisando; funciona igual, porque la página ya tiene las listas.
 						</p>
 						<p>
@@ -459,16 +467,21 @@ const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 6
 				SHOWN,
 				STALE_AFTER,
 				ageInDays,
+				changeText,
 				check,
+				compare,
 				csvName,
 				decodeFile,
 				listDate,
+				readPrevious,
 				readRfcs,
 				stageText,
 				standing,
 				summary,
 				toCsv,
+				type Change,
 				type Entry,
+				type Previous,
 				type Index,
 				type Read,
 				type Result,
@@ -489,6 +502,8 @@ const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 6
 			const fmt = (n: number) => n.toLocaleString('en-US');
 			// What the last check found, and when, kept only in this page, for the CSV.
 			let last: { results: Result[]; lists: List[]; read: Read; now: number } | null = null;
+			// The earlier check an uploaded CSV brought, kept for a retry until the box is edited or another file comes.
+			let carried: Previous | null = null;
 			// Each check, or rejected file, takes a number; a check still loading when a newer one starts shows nothing.
 			let current = 0;
 
@@ -524,12 +539,16 @@ const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 6
 			// The mark beside each RFC. One that appears only in its favor shows those statuses instead.
 			const MARK = { against: 'Aparece', clear: 'No aparece' };
 
-			function row(result: Result, lists: Map<string, List>): HTMLElement {
+			// The mark of what happened since the visitor's earlier check, if they brought one.
+			const CHANGE: Record<Change, string> = { new: 'Nuevo', changed: 'Cambió', gone: 'Antes aparecía', same: '' };
+
+			function row(result: Result, lists: Map<string, List>, change?: Change): HTMLElement {
 				const kind = standing(result);
 				const item = el('li', `res ${kind}`);
 				const title = el('p', 'rfc', result.rfc);
 				const statuses = [...new Set(result.entries.map(([, status]) => status))].join(' y ');
 				title.append(' ', el('span', 'badge', kind === 'favor' ? statuses : MARK[kind]));
+				if (change && CHANGE[change]) title.append(' ', el('span', 'badge change', CHANGE[change]));
 				item.append(title);
 				if (kind === 'clear') {
 					item.append(
@@ -590,7 +609,7 @@ const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 6
 				}, 60);
 			}
 
-			async function run(read: Read, where: string) {
+			async function run(read: Read, where: string, previous: Previous | null = null) {
 				list.replaceChildren();
 				const mine = forget();
 				if (!read.rfcs.length) {
@@ -617,16 +636,21 @@ const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 6
 				try {
 					const lists = new Map(data.lists.map((info) => [info.key, info]));
 					const results = check(data.rfc, read.rfcs);
+					const changes = previous ? compare(previous, results) : new Map<string, Change>();
+					const draw = (result: Result) => row(result, lists, changes.get(result.rfc));
 					if (results.length > SHOWN) {
-						const clear = results.filter((result) => standing(result) === 'clear');
-						const found = results.filter((result) => standing(result) !== 'clear');
-						list.replaceChildren(...found.map((result) => row(result, lists)), ...(clear.length ? [folded(clear)] : []));
+						// One that left a list since the earlier check stays in view, though it no longer appears.
+						const quiet = (result: Result) => standing(result) === 'clear' && changes.get(result.rfc) !== 'gone';
+						const clear = results.filter(quiet);
+						const shown = results.filter((result) => !quiet(result));
+						list.replaceChildren(...shown.map(draw), ...(clear.length ? [folded(clear)] : []));
 					} else {
-						list.replaceChildren(...results.map((result) => row(result, lists)));
+						list.replaceChildren(...results.map(draw));
 					}
 					last = { results, lists: data.lists, read, now: Date.now() };
 					exporter.hidden = false;
 					const more = [];
+					if (previous) more.push(changeText(previous, changes, data.lists));
 					if (read.extra) more.push(`Revisé los primeros ${fmt(MAX)}; ${fmt(read.extra)} quedaron sin revisar.`);
 					if (read.doubtful.length) {
 						const shown = read.doubtful.slice(0, 10).join(', ');
@@ -658,13 +682,18 @@ const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 6
 
 			form.addEventListener('submit', (event) => {
 				event.preventDefault();
-				run(readRfcs(box.value), 'lo que pegaste');
+				run(readRfcs(box.value), 'lo que pegaste', readPrevious(box.value) ?? carried);
+			});
+
+			box.addEventListener('input', () => {
+				carried = null;
 			});
 
 			upload.addEventListener('change', async () => {
 				const file = upload.files?.[0];
 				upload.value = '';
 				if (!file) return;
+				carried = null;
 				if (/\.xlsx?$/i.test(file.name)) {
 					list.replaceChildren();
 					forget();
@@ -677,9 +706,11 @@ const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 6
 					say('El archivo es muy grande.', `Sube uno de hasta 2 MB, o pega los RFC.`);
 					return;
 				}
-				const read = readRfcs(decodeFile(new Uint8Array(await file.arrayBuffer())));
+				const text = decodeFile(new Uint8Array(await file.arrayBuffer()));
+				const read = readRfcs(text);
 				box.value = read.rfcs.join('\n');
-				run(read, 'el archivo');
+				carried = readPrevious(text);
+				run(read, 'el archivo', carried);
 			});
 
 			form.hidden = false; // only now does Revisar run here, in the browser

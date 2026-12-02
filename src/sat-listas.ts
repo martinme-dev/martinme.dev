@@ -177,13 +177,14 @@ export function toCsv(
 	now: number,
 	left: { extra: number; doubtful: string[] } = { extra: 0, doubtful: [] },
 ): string {
-	const dates = new Map(lists.map((list) => [list.key, `${list.key}, ${listDate(list)}`]));
+	// Every row carries the date of every list, so a file kept as a record, or brought back next time, has them all.
+	const dates = lists.map((list) => `${list.key}, ${listDate(list)}`).join(' · ');
 	const when = checkedAt(now);
 	const RESULT: Record<Standing, string> = { against: 'Aparece', favor: 'Solo a su favor', clear: 'No aparece' };
 	const lines = [['RFC', 'Resultado', 'Lista', 'Situación', 'Etapas', 'Datos del SAT', 'Revisado (hora de la Ciudad de México)', 'Fuente']];
 	for (const result of results) {
 		if (!result.entries.length) {
-			lines.push([result.rfc, RESULT.clear, '', '', '', [...dates.values()].join(' · '), when, SAT_PAGE]);
+			lines.push([result.rfc, RESULT.clear, '', '', '', dates, when, SAT_PAGE]);
 		}
 		for (const entry of result.entries) {
 			const [key, status, stages] = entry;
@@ -193,7 +194,7 @@ export function toCsv(
 				key,
 				status,
 				stages.map(stageText).join(' | '),
-				dates.get(key) ?? key,
+				dates,
 				when,
 				SAT_PAGE,
 			]);
@@ -206,4 +207,141 @@ export function toCsv(
 		lines.push(['', `No revisados: ${n(left.extra)} RFC después de los primeros ${n(MAX)}`, '', '', '', '', when, '']);
 	}
 	return lines.map((line) => line.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+
+/** A check this page made before, read back from its CSV: when, the date of each list then, and what each RFC had. */
+export type Previous = { when: string; lists: Record<string, string>; rfcs: string[]; had: Map<string, string[]> };
+/** What happened to an RFC since that check. */
+export type Change = 'new' | 'changed' | 'gone' | 'same';
+
+/** The rows of a CSV: fields split on the delimiter, quotes undone, quoted line breaks kept. */
+function parseCsv(text: string, delimiter: string): string[][] {
+	const rows: string[][] = [];
+	let row: string[] = [];
+	let field = '';
+	let quoted = false;
+	const endField = () => {
+		row.push(field);
+		field = '';
+	};
+	const endRow = () => {
+		endField();
+		rows.push(row);
+		row = [];
+	};
+	for (let i = 0; i < text.length; i++) {
+		const c = text[i];
+		if (quoted) {
+			if (c !== '"') field += c;
+			else if (text[i + 1] === '"') {
+				field += '"';
+				i++;
+			} else quoted = false;
+		} else if (c === '"') quoted = true;
+		else if (c === delimiter) endField();
+		else if (c === '\r' || c === '\n') {
+			if (c === '\r' && text[i + 1] === '\n') i++;
+			endRow();
+		} else field += c;
+	}
+	if (field || row.length) endRow();
+	return rows;
+}
+
+const HEADER = ['RFC', 'Resultado', 'Lista', 'Situación'];
+
+/**
+ * A CSV this page made, read back, or null for any other file. It is read by its header, so a file
+ * that Excel saved again, or that was pasted from Excel, with semicolons, tabs or fewer quotes, still reads.
+ */
+export function readPrevious(text: string): Previous | null {
+	try {
+		const clean = text.normalize('NFC').replace(/^\uFEFF/, '');
+		const first = clean.slice(0, clean.search(/\r|\n|$/));
+		const count = (c: string) => first.split(c).length;
+		const delimiter = ['\t', ';', ','].reduce((best, c) => (count(c) > count(best) ? c : best), ',');
+		const [head, ...rows] = parseCsv(clean, delimiter);
+		if (!head || HEADER.some((name, i) => head[i]?.trim() !== name)) return null;
+		const at = (name: string) => head.findIndex((title) => title.trim().startsWith(name));
+		const [dates, checked] = [at('Datos del SAT'), at('Revisado')];
+		const previous: Previous = { when: '', lists: {}, rfcs: [], had: new Map() };
+		for (const row of rows) {
+			if (row.length < HEADER.length) continue;
+			const [rfc, result, key, status] = row.map((value) => value.trim());
+			const id = rfc.toUpperCase();
+			if (!RFC.test(id) || result.startsWith('No revisad')) continue;
+			if (!previous.had.has(id)) {
+				previous.rfcs.push(id);
+				previous.had.set(id, []);
+			}
+			if (key) previous.had.get(id)!.push(`${key}|${status}`);
+			previous.when ||= row[checked]?.trim() ?? '';
+			for (const one of (row[dates] ?? '').split(' · ')) {
+				const name = one.slice(0, one.indexOf(', ')).trim();
+				if (name && one.includes(', ')) previous.lists[name] = one.trim();
+			}
+		}
+		return previous.rfcs.length ? previous : null;
+	} catch {
+		return null;
+	}
+}
+
+/** For each RFC of the earlier check that was checked again, what happened to it since. */
+export function compare(previous: Previous, results: Result[]): Map<string, Change> {
+	const changes = new Map<string, Change>();
+	for (const { rfc, entries } of results) {
+		const was = previous.had.get(rfc);
+		if (!was) continue;
+		// Compared with repeats: an RFC can have two records with the same status in one list.
+		const now = entries.map(([key, status]) => `${key}|${status}`).sort();
+		const then = [...was].sort();
+		if (!then.length && now.length) changes.set(rfc, 'new');
+		else if (then.length && !now.length) changes.set(rfc, 'gone');
+		else if (then.join('\n') === now.join('\n')) changes.set(rfc, 'same');
+		else changes.set(rfc, 'changed');
+	}
+	return changes;
+}
+
+/**
+ * One line on what changed since the earlier check: the lists the SAT updated, and the RFC that moved.
+ * List 69 states no date of its own, so its date is its file's: a file fetched again with a new date reads as updated.
+ */
+export function changeText(
+	previous: Previous,
+	changes: Map<string, Change>,
+	lists: { key: string; stated: string | null; modified: string }[],
+): string {
+	const fmt = (k: number) => k.toLocaleString('en-US');
+	const join = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} y ${words.at(-1)}` : words[0]);
+	const name = (keys: string[]) => `${keys.length === 1 ? 'la lista' : 'las listas'} ${join(keys)}`;
+	const unknown = lists.filter((list) => !previous.lists[list.key]).map((list) => list.key);
+	const updated = lists
+		.filter((list) => previous.lists[list.key] && previous.lists[list.key] !== `${list.key}, ${listDate(list)}`)
+		.map((list) => list.key);
+	const since = previous.when ? `Desde tu revisión del ${previous.when}` : 'Desde tu revisión anterior';
+	const steady = !updated.length && !unknown.length;
+	const head = updated.length
+		? `el SAT actualizó ${name(updated)}`
+		: unknown.length
+			? `no se sabe si el SAT actualizó ${name(unknown)}: tu archivo no trae su fecha`
+			: 'las listas de esta página no han cambiado';
+	const n = changes.size;
+	if (!n) return `${since}, ${head}. Ninguno de los RFC de entonces se revisó esta vez.`;
+	const count: Record<Change, number> = { new: 0, changed: 0, gone: 0, same: 0 };
+	for (const change of changes.values()) count[change] += 1;
+	if (count.same === n) {
+		if (steady) return `${since}, ${head}, y ${n === 1 ? 'el RFC de entonces tampoco' : `ninguno de los ${fmt(n)} RFC cambió`}.`;
+		return `${since}, ${head}. ${n === 1 ? 'El RFC de entonces no cambió' : `Ninguno de los ${fmt(n)} RFC de entonces cambió`}.`;
+	}
+	if (n === 1) {
+		const what = count.new ? 'aparece por primera vez' : count.changed ? 'cambió de situación' : 'ya no aparece';
+		return `${since}, ${head}. El RFC de entonces ${what}.`;
+	}
+	const parts = [];
+	if (count.new) parts.push(`${fmt(count.new)} aparece${count.new === 1 ? '' : 'n'} por primera vez`);
+	if (count.changed) parts.push(`${fmt(count.changed)} cambi${count.changed === 1 ? 'ó' : 'aron'} de situación`);
+	if (count.gone) parts.push(`${fmt(count.gone)} ya no aparece${count.gone === 1 ? '' : 'n'}`);
+	return `${since}, ${head}. De los ${fmt(n)} RFC de entonces: ${join(parts)}.`;
 }
