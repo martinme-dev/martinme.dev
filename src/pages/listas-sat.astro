@@ -3,7 +3,7 @@ import BaseHead from '../components/BaseHead.astro';
 import Footer from '../components/Footer.astro';
 import Header from '../components/Header.astro';
 import data from '../data/sat-listas.json';
-import { LISTS, MAX, SAT_PAGE, listDate } from '../sat-listas';
+import { LISTS, MAX, SAT_PAGE, SETTLED_AFTER, listDate, numbers69B, perHundred, type Index } from '../sat-listas';
 
 // The notes are built from the head of src/data/sat-listas.json, which scripts/sat-listas/build.py
 // writes from the SAT's open data. The check runs in the visitor's browser: the script at the
@@ -20,6 +20,32 @@ const counts = (list: (typeof lists)[number]) => {
 		.map(([status, n]) => `${fmt(n)} ${label(status, n)}`);
 	return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}` : parts[0];
 };
+
+// The process of 69-B in numbers, computed from the same index at every build, so a refresh updates it.
+// It throws on a status, a date or a year a refresh should not bring, so a bad file stops the build.
+const dataDate = of69B.stated ?? of69B.modified.slice(0, 10);
+const n69 = numbers69B(data.rfc as unknown as Index, dataDate, of69B.modified.slice(0, 10));
+const [definitivos, favorables, desvirtuados, presuntos] = perHundred([
+	n69.settled.definitivo,
+	n69.settled.favorable,
+	n69.settled.desvirtuado,
+	n69.settled.presunto,
+]);
+const recent = n69.recent.cohort;
+// «1 definitivo», «2 definitivos».
+const many = (n: number, word: string) => `${fmt(n)} ${word}${n === 1 ? '' : 's'}`;
+const months = Math.round(n69.recent.days.median / 30.4375);
+const asOf = listDate(of69B);
+// The chart's scale: a power of ten, or half of one, in clean steps from zero to just above the highest year.
+const highest = Math.max(1, ...n69.years.map((year) => year.total));
+const power = 10 ** Math.floor(Math.log10(highest));
+const step = highest / power < 2 ? power / 2 : power;
+const top = Math.ceil(highest / step) * step;
+const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
+const peak = n69.years.reduce((best, year) => (year.total > best.total ? year : best), n69.years[0]);
+const labeled = new Set([peak?.year, n69.last]);
+const unfinished = (year: number) => (n69.partial && year === n69.last ? ' (incompleto)' : '');
+
 const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 69, 69-B (EFOS) y 69-B Bis del SAT, con su situación y la fecha de cada lista. Gratis y sin registro: la revisión corre en tu navegador. Sitio no oficial.`;
 ---
 
@@ -302,6 +328,125 @@ const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 6
 				word-spacing: 0.4em;
 			}
 
+			.listas .chart {
+				margin: 1.4em 0 0.6em;
+			}
+			.listas .chart figcaption {
+				font-size: 0.9em;
+				color: rgba(255, 255, 255, 0.85);
+				margin-bottom: 1.2em;
+			}
+			.listas .plot {
+				position: relative;
+				height: 11em;
+				margin-left: 3.2em;
+			}
+			.listas .tick {
+				position: absolute;
+				left: 0;
+				right: 0;
+				border-top: 1px solid rgba(255, 255, 255, 0.12);
+			}
+			.listas .tick span {
+				position: absolute;
+				right: calc(100% + 0.5em);
+				top: -0.7em;
+				font-family: var(--mono);
+				font-size: 0.72em;
+				font-variant-numeric: tabular-nums;
+				color: var(--soft);
+			}
+			.listas .cols,
+			.listas .years {
+				display: flex;
+				gap: 2px;
+			}
+			.listas .cols {
+				position: absolute;
+				inset: 0;
+				align-items: flex-end;
+			}
+			.listas .col {
+				flex: 1;
+				min-width: 0;
+				height: 100%;
+				display: flex;
+				flex-direction: column;
+				justify-content: flex-end;
+				align-items: center;
+			}
+			.listas .col .bar {
+				width: min(22px, 70%);
+				min-height: 1px;
+				background: var(--accent);
+				border-radius: 4px 4px 0 0;
+			}
+			.listas .col .bar.partial {
+				opacity: 0.5;
+			}
+			.listas .col .bar.zero {
+				min-height: 0;
+			}
+			.listas .col:hover .bar {
+				background: var(--accent-light);
+			}
+			.listas .col .val {
+				font-family: var(--mono);
+				font-size: 0.72em;
+				color: #ffffff;
+				margin-bottom: 0.3em;
+				white-space: nowrap;
+			}
+			.listas .years {
+				margin-left: 3.2em;
+				margin-top: 0.4em;
+			}
+			.listas .years span {
+				flex: 1;
+				min-width: 0;
+				white-space: nowrap;
+				text-align: center;
+				font-family: var(--mono);
+				font-size: 0.68em;
+				color: var(--soft);
+			}
+			.listas .table summary {
+				cursor: pointer;
+				color: var(--accent);
+			}
+			.listas .table summary:focus-visible {
+				outline: 2px solid var(--accent);
+				outline-offset: 2px;
+			}
+			.listas .table .scroll {
+				overflow-x: auto;
+			}
+			.listas .table table {
+				width: 100%;
+				margin-top: 0.8em;
+				border-collapse: collapse;
+				font-size: 0.9em;
+				font-variant-numeric: tabular-nums;
+			}
+			.listas .table th,
+			.listas .table td {
+				padding: 0.3em 0.4em;
+				text-align: right;
+				border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+			}
+			.listas .table thead th {
+				font-weight: 400;
+				color: var(--soft);
+				vertical-align: bottom;
+			}
+			.listas .table th:first-child {
+				text-align: left;
+			}
+			.listas .fine {
+				font-size: 0.9em;
+				color: var(--soft);
+			}
+
 			.listas .notes {
 				margin-top: 3em;
 				font-size: 0.82em;
@@ -330,6 +475,9 @@ const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 6
 			@media (max-width: 720px) {
 				.listas .hero h1 {
 					font-size: 1.8em;
+				}
+				.listas .years span:nth-child(even) {
+					visibility: hidden;
 				}
 			}
 		</style>
@@ -411,6 +559,102 @@ const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 6
 								</p>
 							))
 						}
+
+						<h2>La 69-B en números</h2>
+						<p class="fine">
+							Un conteo de esta página sobre el archivo del SAT ({asOf}): no es una cifra oficial, ni un pronóstico para
+							ningún caso, ni un plazo legal. Los plazos los fija el artículo 69-B del Código Fiscal de la Federación.
+						</p>
+						<p>
+							<strong>En los últimos años.</strong> De los {fmt(recent.total)} registros cuya presunción se publicó en el DOF
+							de {n69.recent.from} a {n69.recent.to}, el archivo muestra {many(recent.definitivo, 'definitivo')},
+							{fmt(recent.favorable)} con sentencia favorable, {many(recent.desvirtuado, 'desvirtuado')} y {fmt(recent.presunto)}
+							aún como {recent.presunto === 1 ? 'presunto' : 'presuntos'}; las sentencias favorables de esos años apenas
+							empiezan a llegar. Entre la presunción y el definitivo, los dos publicados en el DOF,
+							pasaron {fmt(n69.recent.days.median)} días en la mediana, unos {months} meses; la mitad de los casos tardó
+							entre {fmt(n69.recent.days.p25)} y {fmt(n69.recent.days.p75)} días ({fmt(n69.recent.days.n)} registros con
+							las dos fechas).
+						</p>
+						<p>
+							<strong>Cómo terminaron los más antiguos.</strong> De cada 100 registros cuya presunción se publicó en el DOF
+							de {n69.first} a {n69.settledBy}, hace al menos {SETTLED_AFTER} años, el archivo muestra {many(definitivos, 'definitivo')},
+							{favorables} con sentencia favorable, {many(desvirtuados, 'desvirtuado')} y {presuntos} aún como
+							{presuntos === 1 ? 'presunto' : 'presuntos'}. Son {fmt(n69.settled.total)} registros. Una sentencia favorable puede llegar años después, así que
+							esa parte aún puede crecer.
+						</p>
+						<figure class="chart">
+							<figcaption>
+								Presunciones publicadas en el DOF por año, {n69.first} a {n69.last}{n69.partial && `; ${n69.last} está incompleto`}
+							</figcaption>
+							<div
+								class="plot"
+								role="img"
+								aria-label={`Presunciones publicadas en el DOF por año: ${n69.years.map((year) => `${year.year}${unfinished(year.year)}, ${fmt(year.total)}`).join('; ')}.`}>
+								{
+									ticks.map((tick) => (
+										<div class="tick" style={`bottom: ${(tick / top) * 100}%`}>
+											<span>{fmt(tick)}</span>
+										</div>
+									))
+								}
+								<div class="cols">
+									{
+										n69.years.map((year) => (
+											<div class="col" title={`${year.year}${unfinished(year.year)}: ${fmt(year.total)} presunciones`}>
+												{labeled.has(year.year) && <span class="val">{fmt(year.total)}</span>}
+												<div
+													class:list={['bar', { partial: unfinished(year.year), zero: !year.total }]}
+													style={`height: ${(year.total / top) * 100}%`}
+												/>
+											</div>
+										))
+									}
+								</div>
+							</div>
+							<div class="years" aria-hidden="true">
+								{n69.years.map((year) => <span>{year.year}</span>)}
+							</div>
+						</figure>
+						<details class="table">
+							<summary>Ver los números por año</summary>
+							<div class="scroll">
+							<table>
+								<thead>
+									<tr>
+										<th scope="col">Año de la presunción</th>
+										<th scope="col">Registros</th>
+										<th scope="col">Definitivos</th>
+										<th scope="col">Sentencia favorable</th>
+										<th scope="col">Desvirtuados</th>
+										<th scope="col">Presuntos</th>
+									</tr>
+								</thead>
+								<tbody>
+									{
+										n69.years.map((year) => (
+											<tr>
+												<th scope="row">{year.year}</th>
+												<td>{fmt(year.total)}</td>
+												<td>{fmt(year.definitivo)}</td>
+												<td>{fmt(year.favorable)}</td>
+												<td>{fmt(year.desvirtuado)}</td>
+												<td>{fmt(year.presunto)}</td>
+											</tr>
+										))
+									}
+								</tbody>
+							</table>
+							</div>
+							<p class="fine">
+								Todas las cifras pueden cambiar con cada archivo del SAT, sobre todo de {n69.settledBy + 1} en adelante{n69.partial && `; ${n69.last} está incompleto`}.
+							</p>
+						</details>
+						<p class="fine">
+							Así se cuentan: cada registro del listado completo del 69-B que trae RFC, en el año en que se publicó su
+							presunción en el DOF, o en la página del SAT si el archivo no trae la fecha del DOF; su situación es la del
+							archivo. Solo cuenta lo que el archivo actual conserva, así que los primeros años reflejan también cómo lo ha
+							llevado el SAT.{n69.undated > 0 && (n69.undated === 1 ? ' Un registro no trae una fecha legible de su presunción y no se cuenta.' : ` ${fmt(n69.undated)} registros no traen una fecha legible de su presunción y no se cuentan.`)}
+						</p>
 
 						<h2>De dónde salen estos datos</h2>
 						<p>

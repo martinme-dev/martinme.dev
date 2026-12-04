@@ -16,6 +16,11 @@ import {
 	dateText,
 	decodeFile,
 	listDate,
+	numbers69B,
+	perHundred,
+	OPEN_LIMIT,
+	RECENT_YEARS,
+	SETTLED_AFTER,
 	readPrevious,
 	readRfcs,
 	stageText,
@@ -398,5 +403,84 @@ describe('readPrevious and compare', () => {
 			changeText(prev, same, before),
 			'Desde tu revisión del 2026-12-02 03:05, las listas de esta página no han cambiado, y ninguno de los 4 RFC cambió.',
 		);
+	});
+});
+
+describe('numbers69B', () => {
+	// Made-up records of list 69-B: [list, status, [[stage, SAT page date, DOF date]]]. The data's date is 2026-10-31.
+	const rec = (status: string, stages: [string, string, string][]) => ['69-B', status, stages];
+	const index = {
+		AAA010101AA1: [rec('Definitivo', [['Presunto', '2015-01-05', '2015-01-20'], ['Definitivo', '2015-07-01', '2015-08-08']])],
+		CCC010101CC3: [rec('Sentencia favorable', [['Presunto', '2016-02-01', '2016-02-15'], ['Definitivo', '', '2016-09-12'], ['Sentencia favorable', '2019-01-01', '2019-01-10']])],
+		// No DOF date for the presumption: its year is the SAT page's.
+		DDD010101DD4: [rec('Desvirtuado', [['Presunto', '2016-05-01', ''], ['Desvirtuado', '2016-11-01', '2016-11-20']])],
+		// Another list, and an RFC with two records in 69-B.
+		GGG010101GG7: [['69', 'Exigible', []], rec('Definitivo', [['Presunto', '2017-01-01', '2017-01-11'], ['Definitivo', '2017-07-01', '2017-07-11']]), rec('Presunto', [['Presunto', '2026-01-01', '']])],
+		KKK010101KK1: [rec('Definitivo', [['Presunto', '2022-01-01', '2022-01-10'], ['Definitivo', '2022-08-01', '2022-08-11']])],
+		// Two dates in one cell, and an unreadable one: counted by its earlier year, left out of the days.
+		JJJ010101JJ1: [rec('Definitivo', [['Presunto', '2023-04-01', '2023-05-02 2023-04-20'], ['Definitivo', '2023-10-01', '?']])],
+		HHH010101HH1: [rec('Definitivo', [['Presunto', '2024-02-15', '2024-03-01'], ['Definitivo', '2024-09-01', '2024-09-20']])],
+		III010101II1: [rec('Presunto', [['Presunto', '2025-10-20', '2025-11-03']])],
+		// No readable date for its presumption at all.
+		LLL010101LL1: [rec('Definitivo', [['Presunto', '?', ''], ['Definitivo', '2020-01-01', '2020-01-15']])],
+	} as never;
+	const numbers = numbers69B(index, '2026-10-31', '2026-11-18');
+
+	it('counts each record by the year its presumption was published, in the DOF or else on the SAT page', () => {
+		assert.deepEqual(
+			numbers.years.map((y) => [y.year, y.total]),
+			[[2015, 1], [2016, 2], [2017, 1], [2018, 0], [2019, 0], [2020, 0], [2021, 0], [2022, 1], [2023, 1], [2024, 1], [2025, 1], [2026, 1]],
+		);
+		assert.deepEqual(numbers.years[1], { year: 2016, total: 2, definitivo: 0, favorable: 1, desvirtuado: 1, presunto: 0 });
+		assert.deepEqual([numbers.first, numbers.last, numbers.partial, numbers.undated], [2015, 2026, true, 1]);
+	});
+
+	it(`takes as settled the whole years at least ${SETTLED_AFTER} years before the data`, () => {
+		assert.equal(numbers.settledBy, 2018);
+		assert.deepEqual(numbers.settled, { year: 2018, total: 4, definitivo: 2, favorable: 1, desvirtuado: 1, presunto: 0 });
+		assert.equal(numbers69B(index, '2026-12-31', '2027-01-05').settledBy, 2019);
+	});
+
+	it(`reads the last ${RECENT_YEARS} complete years apart, with the days from presumption to definitive in the DOF`, () => {
+		// 2025's one record is still presunto, so the window ends at 2024, the newest year whose cases are mostly closed.
+		assert.deepEqual([numbers.recent.from, numbers.recent.to], [2021, 2024]);
+		assert.deepEqual(numbers.recent.cohort, { year: 2024, total: 3, definitivo: 3, favorable: 0, desvirtuado: 0, presunto: 0 });
+		// KKK 213 days, HHH 203; JJJ has a double and an unreadable date.
+		assert.deepEqual(numbers.recent.days, { n: 2, p25: 203, median: 208, p75: 213 });
+		const yearEnd = numbers69B(index, '2026-12-31', '2027-01-05');
+		assert.deepEqual([yearEnd.recent.from, yearEnd.recent.to, yearEnd.partial], [2021, 2024, false]);
+	});
+
+	it(`waits until at most ${OPEN_LIMIT * 100}% of a year's records are still open before counting it among the last years`, () => {
+		const closed = { ...index, III010101II1: [rec('Definitivo', [['Presunto', '2025-10-20', '2025-11-03'], ['Definitivo', '2026-05-01', '2026-05-20']])] } as never;
+		assert.deepEqual([numbers69B(closed, '2026-10-31', '2026-11-18').recent.to, numbers69B(closed, '2026-10-31', '2026-11-18').recent.days.n], [2025, 3]);
+	});
+
+	it('runs the chart to the newest presumption, even past the data year', () => {
+		const later = { ...index, MMM010101MM1: [rec('Presunto', [['Presunto', '2027-01-04', '2027-01-05']])] } as never;
+		assert.equal(numbers69B(later, '2026-10-31', '2027-01-20').last, 2027);
+	});
+
+	it('stops the build on what a refresh should not bring', () => {
+		const one = (status: string, date: string) => ({ X: [rec(status, [['Presunto', '', date]])] }) as never;
+		assert.throws(() => numbers69B(one('Sin efectos', '2020-01-01'), '2026-10-31', '2026-11-18'), /Sin efectos/);
+		assert.throws(() => numbers69B(index, '', '2026-11-18'), /fecha/);
+		assert.throws(() => numbers69B(index, '31/10/2026', '2026-11-18'), /fecha/);
+		assert.throws(() => numbers69B(index, '2026-02-30', '2026-11-18'), /fecha/);
+		assert.throws(() => numbers69B(index, '2026-10-31', 'ayer'), /fecha/);
+		assert.throws(() => numbers69B(one('Presunto', '2001-03-01'), '2026-10-31', '2026-11-18'), /2001/);
+		assert.throws(() => numbers69B(one('Presunto', '2062-05-01'), '2026-10-31', '2026-11-18'), /2062/);
+		assert.throws(() => numbers69B({} as never, '2026-10-31', '2026-11-18'), /ningún registro/);
+	});
+});
+
+describe('perHundred', () => {
+	it('rounds parts of a whole so they add up to 100', () => {
+		assert.deepEqual(perHundred([10493, 1654, 340, 79]), [83, 13, 3, 1]);
+		assert.deepEqual(perHundred([1, 1, 1]), [34, 33, 33]);
+		assert.deepEqual(perHundred([5, 0]), [100, 0]);
+		assert.deepEqual(perHundred([0, 0]), [0, 0]);
+		// Equal remainders, which floating point would order wrongly.
+		assert.deepEqual(perHundred([7, 1, 22]), [24, 3, 73]);
 	});
 });

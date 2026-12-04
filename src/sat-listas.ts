@@ -345,3 +345,148 @@ export function changeText(
 	if (count.gone) parts.push(`${fmt(count.gone)} ya no aparece${count.gone === 1 ? '' : 'n'}`);
 	return `${since}, ${head}. De los ${fmt(n)} RFC de entonces: ${join(parts)}.`;
 }
+
+/** The records of list 69-B whose presumption was published in one year, by their situation in the file. */
+export type Cohort = { year: number; total: number; definitivo: number; favorable: number; desvirtuado: number; presunto: number };
+/** Quartiles of the days from a presumption to its definitive, both in the DOF, and how many cases they count. */
+export type Days = { n: number; p25: number; median: number; p75: number };
+/** What the SAT's own file of 69-B says about the process, computed again at every build. */
+export type Numbers69B = {
+	/** Every year from the first presumption to the newest, by the year the presumption was published. */
+	years: Cohort[];
+	first: number;
+	last: number;
+	/** Whether the last year is still running at the data's date. */
+	partial: boolean;
+	/** Records whose presumption has no readable date: in no year. */
+	undated: number;
+	/** The last year counted as settled, and the sum of the years up to it. */
+	settledBy: number;
+	settled: Cohort;
+	/** The last complete years, summed, with the days from presumption to definitive. */
+	recent: { from: number; to: number; cohort: Cohort; days: Days };
+};
+
+/**
+ * A favorable ruling can come years after the presumption: in the file of 2026-10-31, a median of about
+ * 3.3 years, and 5.6% of those for 2014 to 2018 after more than 7. So how presumptions end is read only in
+ * whole years at least this many years before the data, and even there that share can still grow.
+ */
+export const SETTLED_AFTER = 7;
+/** How many complete years make "the last years". */
+export const RECENT_YEARS = 4;
+/**
+ * The last years end at the newest complete year with at most this share of its records still open (still
+ * presunto, or definitive without a readable DOF date), so the days aren't read on the fast cases alone
+ * early in a year. In the file of 2026-10-31, 2025 had 3.1% open.
+ */
+export const OPEN_LIMIT = 0.05;
+/** Article 69-B of the Código Fiscal de la Federación came into force in 2014: no presumption is older. */
+const FIRST_YEAR = 2014;
+
+const STATUS: Record<string, keyof Omit<Cohort, 'year' | 'total'>> = {
+	Definitivo: 'definitivo',
+	'Sentencia favorable': 'favorable',
+	Desvirtuado: 'desvirtuado',
+	Presunto: 'presunto',
+};
+const PARTS = ['total', 'definitivo', 'favorable', 'desvirtuado', 'presunto'] as const;
+
+// One date from a cell of the index: '' none, '?' unreadable, or two joined by a space (the earlier is the first).
+const earliest = (cell: string) => (cell && cell !== '?' ? cell.split(' ').sort()[0] : '');
+const single = (cell: string) => (cell && cell !== '?' && !cell.includes(' ') ? cell : '');
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
+
+function quartiles(days: number[]): Days {
+	const sorted = [...days].sort((a, b) => a - b);
+	const n = sorted.length;
+	if (!n) return { n: 0, p25: 0, median: 0, p75: 0 };
+	const rank = (p: number) => sorted[Math.max(0, Math.ceil(p * n) - 1)];
+	const median = n % 2 ? sorted[(n - 1) / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
+	return { n, p25: rank(0.25), median: Math.round(median), p75: rank(0.75) };
+}
+
+// A real calendar date written YYYY-MM-DD: 2026-02-30 is not one.
+const isDate = (text: string) =>
+	/^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(text)) && new Date(text).toISOString().slice(0, 10) === text;
+
+/**
+ * The numbers of 69-B from the index, at the data's date and with the date of the SAT's file (both YYYY-MM-DD).
+ * Throws on what a refresh should not bring, so a bad file stops the build instead of reaching the page.
+ */
+export function numbers69B(index: Index, dataDate: string, fileDate: string): Numbers69B {
+	for (const date of [dataDate, fileDate]) {
+		if (!isDate(date)) throw new Error(`Una fecha de los datos del 69-B no es AAAA-MM-DD: «${date}»`);
+	}
+	const byYear = new Map<number, Cohort>();
+	const days = new Map<number, number[]>();
+	const open = new Map<number, number>();
+	const empty = (year: number): Cohort => ({ year, total: 0, definitivo: 0, favorable: 0, desvirtuado: 0, presunto: 0 });
+	let undated = 0;
+	for (const entries of Object.values(index)) {
+		for (const [list, status, stages] of entries) {
+			if (list !== '69-B') continue;
+			if (!STATUS[status]) throw new Error(`Situación desconocida en el 69-B: «${status}»`);
+			const stage = (name: string) => stages.find(([one]) => one === name);
+			const presumed = stage('Presunto');
+			const when = presumed && (earliest(presumed[2]) || earliest(presumed[1]));
+			if (!when) {
+				undated += 1;
+				continue;
+			}
+			const year = Number(when.slice(0, 4));
+			if (year < FIRST_YEAR) throw new Error(`Una presunción del 69-B fechada en ${year}, antes de ${FIRST_YEAR}`);
+			if (when > fileDate) throw new Error(`Una presunción del 69-B fechada el ${when}, después del archivo (${fileDate})`);
+			const cohort = byYear.get(year) ?? empty(year);
+			byYear.set(year, cohort);
+			cohort.total += 1;
+			cohort[STATUS[status]] += 1;
+			const final = stage('Definitivo');
+			const [from, to] = [single(presumed[2]), final ? single(final[2]) : ''];
+			if (from && to && to >= from) days.set(year, [...(days.get(year) ?? []), daysBetween(from, to)]);
+			if (status === 'Presunto' || (status === 'Definitivo' && !to)) open.set(year, (open.get(year) ?? 0) + 1);
+		}
+	}
+	if (!byYear.size) throw new Error('El índice no trae ningún registro del 69-B con fecha de presunción');
+	const dataYear = Number(dataDate.slice(0, 4));
+	const yearEnd = dataDate.slice(5) === '12-31';
+	const first = byYear.size ? Math.min(...byYear.keys()) : dataYear;
+	const last = Math.max(dataYear, ...byYear.keys());
+	const years = byYear.size ? Array.from({ length: last - first + 1 }, (_, i) => byYear.get(first + i) ?? empty(first + i)) : [];
+	const sum = (from: number, to: number, label: number) => {
+		const total = empty(label);
+		for (const cohort of years.filter((one) => one.year >= from && one.year <= to)) {
+			for (const key of PARTS) total[key] += cohort[key];
+		}
+		return total;
+	};
+	// Whole years that ended at least SETTLED_AFTER years before the data's date.
+	const settledBy = dataYear - SETTLED_AFTER - (yearEnd ? 0 : 1);
+	let to = yearEnd ? dataYear : dataYear - 1;
+	const stillOpen = (year: number) => (open.get(year) ?? 0) > OPEN_LIMIT * (byYear.get(year)?.total ?? 0);
+	while (to > first && stillOpen(to)) to -= 1;
+	const from = to - RECENT_YEARS + 1;
+	const recentDays = [...days].filter(([year]) => year >= from && year <= to).flatMap(([, list]) => list);
+	return {
+		years,
+		first,
+		last,
+		partial: !yearEnd || last > dataYear,
+		undated,
+		settledBy,
+		settled: sum(first, settledBy, settledBy),
+		recent: { from, to, cohort: sum(from, to, to), days: quartiles(recentDays) },
+	};
+}
+
+/** Parts of a whole as whole numbers that add up to 100, by the largest remainder; ties go to the earlier part. */
+export function perHundred(parts: number[]): number[] {
+	const total = parts.reduce((a, b) => a + b, 0);
+	if (!total) return parts.map(() => 0);
+	// Integer remainders, so equal ones compare equal.
+	const shares = parts.map((part) => Math.floor((part * 100) / total));
+	const order = parts.map((part, i) => [(part * 100) % total, i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+	const missing = 100 - shares.reduce((a, b) => a + b, 0);
+	for (let k = 0; k < missing; k++) shares[order[k][1]] += 1;
+	return shares;
+}
