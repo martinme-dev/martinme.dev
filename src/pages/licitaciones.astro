@@ -56,6 +56,10 @@ const dataset = {
 	isBasedOn: data.source.page,
 	creator: { '@type': 'Person', name: 'Martin Morales Estrada', url: new URL('/', Astro.site).href },
 };
+// The link preview's image is public/licitaciones.png, drawn from scripts/cards/: the title and
+// «sitio no oficial», and no count or date, so a refresh of the data never makes it wrong.
+const imageUrl = new URL('/licitaciones.png', Astro.site);
+const imageAlt = 'Licitaciones públicas abiertas en México. Datos de Compras MX. Sitio no oficial.';
 ---
 
 <!doctype html>
@@ -65,6 +69,9 @@ const dataset = {
 			title="Licitaciones públicas abiertas en Compras MX, por giro y estado"
 			description={description}
 			keywords="licitaciones públicas, licitaciones abiertas, convocatorias, Compras MX, CompraNet, proveedores de gobierno, México"
+			image={imageUrl}
+			imageAlt={imageAlt}
+			locale="es_MX"
 		/>
 		<script type="application/ld+json" set:html={JSON.stringify(dataset)} />
 		<style is:global>

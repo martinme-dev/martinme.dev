@@ -70,6 +70,18 @@ export function decodeFile(bytes: Uint8Array): string {
 	}
 }
 
+/**
+ * The text of a file the visitor chose, or null when the browser can't read it after all: a file
+ * moved or deleted since, or one in a cloud folder that did not download.
+ */
+export async function fileText(file: Blob): Promise<string | null> {
+	try {
+		return decodeFile(new Uint8Array(await file.arrayBuffer()));
+	} catch {
+		return null;
+	}
+}
+
 /** The RFC in what a visitor pasted or uploaded: in order, once each, at most MAX; and what looks like a mistyped one. */
 export function readRfcs(text: string): Read {
 	const found = new Set<string>();

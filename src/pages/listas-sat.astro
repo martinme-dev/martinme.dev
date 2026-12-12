@@ -47,6 +47,25 @@ const labeled = new Set([peak?.year, n69.last]);
 const unfinished = (year: number) => (n69.partial && year === n69.last ? ' (incompleto)' : '');
 
 const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 69, 69-B (EFOS) y 69-B Bis del SAT, con su situación y la fecha de cada lista. Gratis y sin registro: la revisión corre en tu navegador. Sitio no oficial.`;
+
+// What a link preview (WhatsApp, X, Facebook) and a search engine read about the page. The image is
+// public/listas-sat.png, drawn from scripts/cards/: the title and «sitio no oficial», and no number,
+// so a refresh of the data never makes it wrong. The JSON-LD says WebPage, not WebApplication: Google
+// reads that one as a software app, which must carry an offer with a price and a rating or a review.
+const name = 'Revisa RFC en las listas del SAT';
+const imageUrl = new URL('/listas-sat.png', Astro.site);
+const imageAlt = `${name}: 69, 69-B y 69-B Bis. Datos abiertos del SAT. Sitio no oficial.`;
+const about = {
+	'@context': 'https://schema.org',
+	'@type': 'WebPage',
+	name,
+	description,
+	url: new URL('/listas-sat/', Astro.site).href,
+	inLanguage: 'es-MX',
+	isAccessibleForFree: true,
+	isBasedOn: SAT_PAGE,
+	creator: { '@type': 'Person', name: 'Martin Morales Estrada', url: new URL('/', Astro.site).href },
+};
 ---
 
 <!doctype html>
@@ -56,7 +75,11 @@ const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 6
 			title="Revisa RFC en las listas del SAT: 69, 69-B (EFOS) y 69-B Bis"
 			description={description}
 			keywords="lista negra SAT, 69-B, EFOS, validar RFC proveedores, lista 69 SAT, 69-B Bis, contribuyentes publicados SAT"
+			image={imageUrl}
+			imageAlt={imageAlt}
+			locale="es_MX"
 		/>
+		<script type="application/ld+json" set:html={JSON.stringify(about).replace(/</g, '\\u003c')} />
 		<style is:global>
 			.listas {
 				--mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
@@ -489,7 +512,7 @@ const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 6
 			<div class="glass-card">
 				<div class="listas">
 					<div class="hero">
-						<h1>Revisa RFC en las listas del SAT</h1>
+						<h1>{name}</h1>
 						<p class="role">
 							69 · 69-B · 69-B Bis<span class="sep" aria-hidden="true">·</span>datos abiertos del SAT<span
 								class="sep"
@@ -715,7 +738,7 @@ const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 6
 				check,
 				compare,
 				csvName,
-				decodeFile,
+				fileText,
 				listDate,
 				readPrevious,
 				readRfcs,
@@ -950,7 +973,16 @@ const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 6
 					say('El archivo es muy grande.', `Sube uno de hasta 2 MB, o pega los RFC.`);
 					return;
 				}
-				const text = decodeFile(new Uint8Array(await file.arrayBuffer()));
+				const before = current;
+				const text = await fileText(file);
+				if (text === null) {
+					// A slow read can fail after a newer check has started: that check keeps the screen.
+					if (before !== current) return;
+					list.replaceChildren();
+					forget();
+					say('No se pudo leer el archivo.', 'Súbelo de nuevo, o pega los RFC.');
+					return;
+				}
 				const read = readRfcs(text);
 				box.value = read.rfcs.join('\n');
 				carried = readPrevious(text);

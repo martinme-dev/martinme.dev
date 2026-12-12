@@ -17,6 +17,7 @@ const posts = allPosts.slice(0, 5).map((post, i) => ({
 const projects = [
 	{ href: '/cartogram', title: 'Mexico Population Cartogram', meta: 'interactive map' },
 	{ href: '/monterrey/', title: 'Monterrey, by its people', meta: 'city cartogram' },
+	{ href: '/listas-sat/', title: 'Revisa RFC en las listas del SAT', lang: 'es', meta: 'tax-id check · in spanish' },
 	{ href: '/writings/how-i-deployed-martinme-dev/', title: 'This site', meta: 'aws · $0.51/month' },
 ];
 ---
@@ -186,7 +187,7 @@ const projects = [
 									<li>
 										<a href={project.href}>
 											<span class="idx">→</span>
-											<span class="title">{project.title}</span>
+											<span class="title" lang={project.lang}>{project.title}</span>
 											<span class="meta">{project.meta}</span>
 										</a>
 									</li>

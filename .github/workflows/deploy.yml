@@ -28,6 +28,19 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Before the build and the AWS credentials: a failing test stops the deploy with nothing uploaded
+      - name: Test the pages' code
+        run: npm test
+
+      # With the runner's own Python (3.12 or newer); the suites need only the standard library
+      - name: Test the data scripts
+        run: |
+          python3 --version
+          python3 -m unittest discover -s scripts/sat-listas
+          python3 -m unittest discover -s scripts/licitaciones
+          python3 -m unittest discover -s scripts/visits
+          python3 -m unittest discover -s scripts/cartogram
+
       - name: Build
         run: npm run build
 

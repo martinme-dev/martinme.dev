@@ -15,6 +15,7 @@ import {
 	csvName,
 	dateText,
 	decodeFile,
+	fileText,
 	listDate,
 	numbers69B,
 	perHundred,
@@ -96,6 +97,19 @@ describe('decodeFile', () => {
 		const utf8 = new TextEncoder().encode('ÑAÑ010101AA1\n');
 		assert.deepEqual(readRfcs(decodeFile(utf8)).rfcs, ['ÑAÑ010101AA1']);
 		assert.deepEqual(readRfcs(decodeFile(Uint8Array.from([0xef, 0xbb, 0xbf, ...utf8]))).rfcs, ['ÑAÑ010101AA1']);
+	});
+});
+
+describe('fileText', () => {
+	it('reads the text of a file, in either encoding', async () => {
+		assert.equal(await fileText(new Blob(['ÑAÑ010101AA1\n'])), 'ÑAÑ010101AA1\n');
+		assert.equal(await fileText(new Blob([Uint8Array.from([0xd1, 0x41])])), 'ÑA');
+	});
+
+	it('gives null for a file the browser can no longer read, where the page used to say nothing', async () => {
+		// What a browser does when a chosen file was moved, or its cloud copy did not download.
+		const gone = { arrayBuffer: () => Promise.reject(new DOMException('gone', 'NotReadableError')) } as unknown as Blob;
+		assert.equal(await fileText(gone), null);
 	});
 });
 
