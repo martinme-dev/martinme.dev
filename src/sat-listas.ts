@@ -13,14 +13,21 @@ export const MAX = 1000;
 export const SHOWN = 50;
 /** Past this many days after the newest of the SAT's files, the page warns that its copy may be old. */
 export const STALE_AFTER = 45;
+/** Past this many days after the last day of the DOF read, it warns apart: a notice of article 49 Bis gives 30 days in all. */
+export const DOF_STALE_AFTER = 10;
 
-/** The SAT's page that publishes the three lists and their files. */
+/** The SAT's page that publishes three of the lists, and their files. */
 export const SAT_PAGE = 'https://www.sat.gob.mx/minisitio/DatosAbiertos/contribuyentes_publicados.html';
+
+/** The Diario Oficial de la Federación, where the SAT names each taxpayer of article 49 Bis. */
+export const DOF_PAGE = 'https://dof.gob.mx/';
 
 /** A stage of an entry: its name, and its dates on the SAT's page and in the DOF ('' none, '?' unreadable). */
 export type Stage = [name: string, sat: string, dof: string];
-/** One row of one list: the list, the status, and the stages that have a date. */
-export type Entry = [list: string, status: string, stages: Stage[]];
+/** One row of one list: the list, the status, the stages that have a date, and the code of its notice in the DOF if it has its own. */
+export type Entry = [list: string, status: string, stages: Stage[], notice?: number];
+/** What the index says of a list: the date it is current to, and its file's, or how many notices when it has no file. */
+export type List = { key: string; stated: string | null; modified: string | null; rows?: number };
 export type Index = Record<string, Entry[]>;
 export type Result = { rfc: string; entries: Entry[] };
 export type Read = { rfcs: string[]; extra: number; doubtful: string[] };
@@ -36,7 +43,7 @@ export const LISTS: Record<string, { title: string; what: string; statuses: Reco
 	},
 	'69-B': {
 		title: 'Artículo 69-B: operaciones inexistentes (EFOS)',
-		what: 'Contribuyentes que, según el SAT, emitieron facturas sin tener los activos, el personal o la capacidad para hacer lo que facturaban, o que no fueron localizados. Es la lista que muchos llaman de EFOS o «lista negra».',
+		what: 'Contribuyentes cuyas operaciones el SAT presumió inexistentes, porque detectó que facturaban sin tener los activos, el personal o la capacidad para hacerlo, o porque no fueron localizados. Unos quedaron como definitivos; otros desvirtuaron la presunción o ganaron una sentencia. Es la lista que muchos llaman de EFOS o «lista negra».',
 		statuses: {
 			Presunto: 'El SAT presume que las operaciones de sus facturas no existen.',
 			Desvirtuado: 'Desvirtuó ante el SAT los hechos de la presunción.',
@@ -52,10 +59,21 @@ export const LISTS: Record<string, { title: string; what: string; statuses: Reco
 			'Sentencia favorable': 'Obtuvo una sentencia a su favor.',
 		},
 	},
+	// From the notices themselves and from fraction X of the article, both read in the DOF on 2026-12-20.
+	'49 Bis': {
+		title: 'Artículo 49 Bis: comprobantes fiscales falsos',
+		what: 'Contribuyentes que, según resolvió el SAT, no desvirtuaron la presunción de que sus facturas (CFDI) son falsas. No están en los archivos de datos abiertos del SAT: los publica uno por uno en el Diario Oficial de la Federación (DOF) desde el 10 de julio de 2026, y esta página lee esos avisos.',
+		statuses: {
+			'Comprobantes falsos':
+				'El SAT resolvió que este contribuyente no desvirtuó la presunción, y sus comprobantes se consideran falsos. A quien les dio efecto fiscal, el artículo le da 30 días naturales, contados desde la publicación en el DOF, para revertirlo con una declaración complementaria; si no lo hace, el SAT le restringe temporalmente el sello digital con el que factura.',
+		},
+	},
 };
 
 const RFC = /^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$/;
 const TOKEN = /[A-Z0-9Ñ&.-]+/g;
+// The page's own CSV brings links, and a part of one can look like a mistyped RFC.
+const LINK = /HTTPS?:\/\/[^\s"',;]+/g;
 // build.py's name for the one date of list 69, whose file doesn't say where it was published.
 const FIRST = 'Primera publicación';
 // The statuses in which the taxpayer cleared the presumption or won in court, as the SAT names them.
@@ -86,7 +104,7 @@ export async function fileText(file: Blob): Promise<string | null> {
 export function readRfcs(text: string): Read {
 	const found = new Set<string>();
 	const doubtful = new Set<string>();
-	for (const raw of text.normalize('NFC').toUpperCase().match(TOKEN) ?? []) {
+	for (const raw of text.normalize('NFC').toUpperCase().replace(LINK, ' ').match(TOKEN) ?? []) {
 		const token = raw.replace(/[.-]/g, '');
 		if (RFC.test(token)) found.add(token);
 		else if (token.length >= 9 && token.length <= 15 && /[A-ZÑ&]/.test(token) && /([0-9].*){4}/.test(token)) {
@@ -121,9 +139,18 @@ export function stageText([name, sat, dof]: Stage): string {
 	return `${name}: ${parts.join('; ')}`;
 }
 
-/** How current a list is: the date it states, or else its file's date (stamped in central Mexico's time). */
-export function listDate(list: { stated: string | null; modified: string }): string {
-	return list.stated ? `con información al ${dateText(list.stated)}` : `archivo del ${dateText(list.modified.slice(0, 10))}`;
+/** Where an entry can be checked: its own notice in the DOF when it has one, or else the SAT's page. */
+export function sourceOf([, , stages, notice]: Entry): string {
+	return notice ? `${DOF_PAGE}nota_detalle.php?codigo=${notice}&fecha=${dateText(stages[0][2])}` : SAT_PAGE;
+}
+
+/**
+ * How current a list is: the date it states, or else its file's date (stamped in central Mexico's time).
+ * A list with no file is read notice by notice: how many there are, and the last day of the DOF read.
+ */
+export function listDate({ stated, modified, rows = 0 }: Omit<List, 'key'>): string {
+	if (!modified) return `${rows.toLocaleString('en-US')} aviso${rows === 1 ? '' : 's'} del DOF al ${dateText(stated ?? '')}`;
+	return stated ? `con información al ${dateText(stated)}` : `archivo del ${dateText(modified.slice(0, 10))}`;
 }
 
 /** Whether an RFC appears with some status against it, only with statuses in its favor, or not at all. */
@@ -140,7 +167,7 @@ export function summary(results: Result[]): string {
 	const count: Record<Standing, number> = { against: 0, favor: 0, clear: 0 };
 	for (const result of results) count[standing(result)] += 1;
 	if (n === 1) {
-		if (count.against) return 'El RFC aparece en alguna de las tres listas.';
+		if (count.against) return 'El RFC aparece en alguna de las cuatro listas.';
 		if (count.favor) return 'El RFC aparece solo como desvirtuado o con sentencia favorable.';
 		return 'El RFC no aparece en estas listas.';
 	}
@@ -164,6 +191,12 @@ export function ageInDays(files: string[], now: number): number {
 	return day(now) - Math.max(...files.map((file) => day(Date.parse(file))));
 }
 
+/** How long ago a date was, by the same calendar: «hoy», «hace 1 día», «hace 163 días». */
+export function ago(iso: string, now: number): string {
+	const days = ageInDays([`${iso}T00:00:00-06:00`], now);
+	return days < 1 ? 'hoy' : `hace ${days.toLocaleString('en-US')} día${days === 1 ? '' : 's'}`;
+}
+
 /** The date and time of a check in central Mexico's time, written 2026-12-02 03:05 so no spreadsheet reads day for month. */
 function checkedAt(now: number): string {
 	return new Date(now + MEXICO).toISOString().slice(0, 16).replace('T', ' ');
@@ -185,7 +218,7 @@ const cell = (value: string) => `"${(FORMULA.test(value) ? `'${value}` : value).
  */
 export function toCsv(
 	results: Result[],
-	lists: { key: string; stated: string | null; modified: string }[],
+	lists: List[],
 	now: number,
 	left: { extra: number; doubtful: string[] } = { extra: 0, doubtful: [] },
 ): string {
@@ -196,7 +229,7 @@ export function toCsv(
 	const lines = [['RFC', 'Resultado', 'Lista', 'Situación', 'Etapas', 'Datos del SAT', 'Revisado (hora de la Ciudad de México)', 'Fuente']];
 	for (const result of results) {
 		if (!result.entries.length) {
-			lines.push([result.rfc, RESULT.clear, '', '', '', dates, when, SAT_PAGE]);
+			lines.push([result.rfc, RESULT.clear, '', '', '', dates, when, `${SAT_PAGE} · ${DOF_PAGE}`]);
 		}
 		for (const entry of result.entries) {
 			const [key, status, stages] = entry;
@@ -208,7 +241,7 @@ export function toCsv(
 				stages.map(stageText).join(' | '),
 				dates,
 				when,
-				SAT_PAGE,
+				sourceOf(entry),
 			]);
 		}
 	}
@@ -223,8 +256,8 @@ export function toCsv(
 
 /** A check this page made before, read back from its CSV: when, the date of each list then, and what each RFC had. */
 export type Previous = { when: string; lists: Record<string, string>; rfcs: string[]; had: Map<string, string[]> };
-/** What happened to an RFC since that check. */
-export type Change = 'new' | 'changed' | 'gone' | 'same';
+/** What happened to an RFC since that check; «unseen», that it is on a list which that check did not include. */
+export type Change = 'new' | 'changed' | 'gone' | 'same' | 'unseen';
 
 /** The rows of a CSV: fields split on the delimiter, quotes undone, quoted line breaks kept. */
 function parseCsv(text: string, delimiter: string): string[][] {
@@ -299,38 +332,46 @@ export function readPrevious(text: string): Previous | null {
 	}
 }
 
-/** For each RFC of the earlier check that was checked again, what happened to it since. */
+// The lists that the page checks now and that check did not include. A file with no dates at all doesn't say which it had.
+const missing = (previous: Previous, key: string) => Object.keys(previous.lists).length > 0 && !previous.lists[key];
+
+/**
+ * For each RFC of the earlier check that was checked again, what happened to it since, on the lists that check
+ * included: one that the page took up later says nothing of what the SAT did in between.
+ */
 export function compare(previous: Previous, results: Result[]): Map<string, Change> {
 	const changes = new Map<string, Change>();
 	for (const { rfc, entries } of results) {
 		const was = previous.had.get(rfc);
 		if (!was) continue;
 		// Compared with repeats: an RFC can have two records with the same status in one list.
-		const now = entries.map(([key, status]) => `${key}|${status}`).sort();
+		const known = entries.filter(([key]) => !missing(previous, key));
+		const now = known.map(([key, status]) => `${key}|${status}`).sort();
 		const then = [...was].sort();
+		const rest: Change = known.length < entries.length ? 'unseen' : now.length || !then.length ? 'same' : 'gone';
 		if (!then.length && now.length) changes.set(rfc, 'new');
-		else if (then.length && !now.length) changes.set(rfc, 'gone');
-		else if (then.join('\n') === now.join('\n')) changes.set(rfc, 'same');
+		else if (!now.length || then.join('\n') === now.join('\n')) changes.set(rfc, rest);
 		else changes.set(rfc, 'changed');
 	}
 	return changes;
 }
 
+// What tells one version of a list from another. Reading the DOF further on changes nothing by itself: a new notice does.
+const version = (text: string) => text.replace(/( avisos? del DOF) al .*$/, '$1');
+
 /**
  * One line on what changed since the earlier check: the lists the SAT updated, and the RFC that moved.
  * List 69 states no date of its own, so its date is its file's: a file fetched again with a new date reads as updated.
  */
-export function changeText(
-	previous: Previous,
-	changes: Map<string, Change>,
-	lists: { key: string; stated: string | null; modified: string }[],
-): string {
+export function changeText(previous: Previous, results: Result[], lists: List[]): string {
+	const changes = compare(previous, results);
 	const fmt = (k: number) => k.toLocaleString('en-US');
 	const join = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} y ${words.at(-1)}` : words[0]);
 	const name = (keys: string[]) => `${keys.length === 1 ? 'la lista' : 'las listas'} ${join(keys)}`;
-	const unknown = lists.filter((list) => !previous.lists[list.key]).map((list) => list.key);
+	const added = lists.filter((list) => missing(previous, list.key)).map((list) => list.key);
+	const unknown = Object.keys(previous.lists).length ? [] : lists.map((list) => list.key);
 	const updated = lists
-		.filter((list) => previous.lists[list.key] && previous.lists[list.key] !== `${list.key}, ${listDate(list)}`)
+		.filter((list) => previous.lists[list.key] && version(previous.lists[list.key]) !== version(`${list.key}, ${listDate(list)}`))
 		.map((list) => list.key);
 	const since = previous.when ? `Desde tu revisión del ${previous.when}` : 'Desde tu revisión anterior';
 	const steady = !updated.length && !unknown.length;
@@ -338,24 +379,27 @@ export function changeText(
 		? `el SAT actualizó ${name(updated)}`
 		: unknown.length
 			? `no se sabe si el SAT actualizó ${name(unknown)}: tu archivo no trae su fecha`
-			: 'las listas de esta página no han cambiado';
+			: `las listas de ${added.length ? 'entonces' : 'esta página'} no han cambiado`;
 	const n = changes.size;
+	const there = results.filter(({ rfc, entries }) => changes.has(rfc) && entries.some(([key]) => added.includes(key))).length;
+	const who = n === 1 ? `el RFC ${there ? '' : 'no '}aparece` : there ? `${fmt(there)} de ellos aparece${there === 1 ? '' : 'n'}` : 'ninguno aparece';
+	const apart = added.length ? ` Esa revisión no incluyó ${name(added)}, y ${who} en ella${added.length === 1 ? '' : 's'}.` : '';
 	if (!n) return `${since}, ${head}. Ninguno de los RFC de entonces se revisó esta vez.`;
-	const count: Record<Change, number> = { new: 0, changed: 0, gone: 0, same: 0 };
+	const count: Record<Change, number> = { new: 0, changed: 0, gone: 0, same: 0, unseen: 0 };
 	for (const change of changes.values()) count[change] += 1;
-	if (count.same === n) {
-		if (steady) return `${since}, ${head}, y ${n === 1 ? 'el RFC de entonces tampoco' : `ninguno de los ${fmt(n)} RFC cambió`}.`;
-		return `${since}, ${head}. ${n === 1 ? 'El RFC de entonces no cambió' : `Ninguno de los ${fmt(n)} RFC de entonces cambió`}.`;
+	if (count.same + count.unseen === n) {
+		if (steady) return `${since}, ${head}, y ${n === 1 ? 'el RFC de entonces tampoco' : `ninguno de los ${fmt(n)} RFC cambió`}.${apart}`;
+		return `${since}, ${head}. ${n === 1 ? 'El RFC de entonces no cambió' : `Ninguno de los ${fmt(n)} RFC de entonces cambió`}.${apart}`;
 	}
 	if (n === 1) {
 		const what = count.new ? 'aparece por primera vez' : count.changed ? 'cambió de situación' : 'ya no aparece';
-		return `${since}, ${head}. El RFC de entonces ${what}.`;
+		return `${since}, ${head}. El RFC de entonces ${what}.${apart}`;
 	}
 	const parts = [];
 	if (count.new) parts.push(`${fmt(count.new)} aparece${count.new === 1 ? '' : 'n'} por primera vez`);
 	if (count.changed) parts.push(`${fmt(count.changed)} cambi${count.changed === 1 ? 'ó' : 'aron'} de situación`);
 	if (count.gone) parts.push(`${fmt(count.gone)} ya no aparece${count.gone === 1 ? '' : 'n'}`);
-	return `${since}, ${head}. De los ${fmt(n)} RFC de entonces: ${join(parts)}.`;
+	return `${since}, ${head}. De los ${fmt(n)} RFC de entonces: ${join(parts)}.${apart}`;
 }
 
 /** The records of list 69-B whose presumption was published in one year, by their situation in the file. */

@@ -2,13 +2,17 @@
 // Every RFC here is made up.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 
 import {
+	DOF_PAGE,
+	LISTS,
 	MAX,
 	STALE_AFTER,
 	SAT_PAGE,
 	ageInDays,
+	ago,
 	changeText,
 	check,
 	compare,
@@ -24,11 +28,15 @@ import {
 	SETTLED_AFTER,
 	readPrevious,
 	readRfcs,
+	sourceOf,
 	stageText,
 	standing,
 	summary,
 	toCsv,
 } from './sat-listas.ts';
+
+// A taxpayer of article 49 Bis: in no file of the SAT, only in its own notice in the DOF.
+const FALSE_49 = ['49 Bis', 'Comprobantes falsos', [['Publicación', '', '2026-11-06']], 5803162] as never;
 
 describe('readRfcs', () => {
 	it('finds RFC however they are separated, in order, once each', () => {
@@ -165,6 +173,28 @@ describe('listDate', () => {
 		assert.equal(listDate({ stated: '2026-10-31', modified: '2026-11-18T10:20:34-06:00' }), 'con información al 31/10/2026');
 		assert.equal(listDate({ stated: null, modified: '2026-11-25T20:33:50-06:00' }), 'archivo del 25/11/2026');
 	});
+
+	it('counts the notices of a list that has no file, up to the last day of the DOF read', () => {
+		assert.equal(listDate({ stated: '2026-12-20', modified: null, rows: 16 }), '16 avisos del DOF al 20/12/2026');
+		assert.equal(listDate({ stated: '2026-07-10', modified: null, rows: 1 }), '1 aviso del DOF al 10/07/2026');
+	});
+});
+
+describe('sourceOf', () => {
+	it("sends a notice to its own page in the DOF, and the rest to the SAT's page", () => {
+		assert.equal(sourceOf(FALSE_49), 'https://dof.gob.mx/nota_detalle.php?codigo=5803162&fecha=06/11/2026');
+		assert.equal(sourceOf(['69-B', 'Definitivo', [['Presunto', '2019-03-12', '2019-03-25']]]), SAT_PAGE);
+	});
+});
+
+describe('LISTS', () => {
+	it('has words for every list and every status in the data the page ships', () => {
+		const data = JSON.parse(readFileSync(new URL('./data/sat-listas.json', import.meta.url), 'utf-8'));
+		for (const { key, statuses } of data.lists) {
+			assert.ok(LISTS[key]?.title && LISTS[key]?.what, key);
+			for (const status of Object.keys(statuses)) assert.ok(LISTS[key].statuses[status], `${key}: ${status}`);
+		}
+	});
 });
 
 describe('standing and summary', () => {
@@ -174,11 +204,12 @@ describe('standing and summary', () => {
 	const cleared = { rfc: 'AAA010101AA1', entries: [['69-B', 'Desvirtuado', []]] as never };
 	const mixed = { rfc: 'BBB010101BB2', entries: [['69-B', 'Sentencia favorable', []], ['69-B', 'Definitivo', []]] as never };
 	const clear = { rfc: 'CCC010101CC3', entries: [] };
+	const falso = { rfc: 'AVI010101AA1', entries: [FALSE_49] };
 
 	it('tells a status against the taxpayer from one in its favor', () => {
 		assert.deepEqual(
-			[against, exigible, favor, cleared, mixed, clear].map(standing),
-			['against', 'against', 'favor', 'favor', 'against', 'clear'],
+			[against, exigible, favor, cleared, mixed, clear, falso].map(standing),
+			['against', 'against', 'favor', 'favor', 'against', 'clear', 'against'],
 		);
 	});
 
@@ -201,7 +232,7 @@ describe('standing and summary', () => {
 	});
 
 	it('speaks of one RFC as one', () => {
-		assert.equal(summary([against]), 'El RFC aparece en alguna de las tres listas.');
+		assert.equal(summary([against]), 'El RFC aparece en alguna de las cuatro listas.');
 		assert.equal(summary([favor]), 'El RFC aparece solo como desvirtuado o con sentencia favorable.');
 		assert.equal(summary([clear]), 'El RFC no aparece en estas listas.');
 		assert.equal(summary([]), '');
@@ -265,6 +296,21 @@ describe('toCsv', () => {
 		const [, inFavor, notFound] = rows(toCsv([favor, clear], lists, now));
 		assert.ok(inFavor.startsWith('"FIC991231EF3","Solo a su favor","69-B","Sentencia favorable",""'));
 		assert.ok(notFound.startsWith('"CCC010101CC3","No aparece","","","","69, archivo del 25/11/2026 · 69-B, con información al 31/10/2026"'));
+	});
+
+	it('gives a notice of the DOF as the source of its row, and both sources when nothing was found', () => {
+		const [, found, notFound] = rows(toCsv([{ rfc: 'AVI010101AA1', entries: [FALSE_49] }, clear], lists, now));
+		assert.ok(found.startsWith('"AVI010101AA1","Aparece","49 Bis","Comprobantes falsos","Publicación: 06/11/2026 en el DOF"'));
+		assert.ok(found.endsWith(`"${sourceOf(FALSE_49)}"`));
+		assert.ok(notFound.endsWith(`"${SAT_PAGE} · ${DOF_PAGE}"`));
+	});
+
+	it('reads its own CSV back without taking the link of a notice for a mistyped RFC', () => {
+		assert.deepEqual(readRfcs(toCsv([{ rfc: 'AVI010101AA1', entries: [FALSE_49] }, clear], lists, now)), {
+			rfcs: ['AVI010101AA1', 'CCC010101CC3'],
+			extra: 0,
+			doubtful: [],
+		});
 	});
 
 	it("gives every row of an RFC that RFC's result, as its mark on the page does", () => {
@@ -383,15 +429,15 @@ describe('readPrevious and compare', () => {
 	it('speaks of one RFC as one, and of none', () => {
 		const prev = readPrevious(toCsv([presunto], before, then))!;
 		assert.equal(
-			changeText(prev, compare(prev, [definitivo]), after),
+			changeText(prev, [definitivo], after),
 			'Desde tu revisión del 2026-12-02 03:05, el SAT actualizó la lista 69-B. El RFC de entonces cambió de situación.',
 		);
 		assert.equal(
-			changeText(prev, compare(prev, [presunto]), before),
+			changeText(prev, [presunto], before),
 			'Desde tu revisión del 2026-12-02 03:05, las listas de esta página no han cambiado, y el RFC de entonces tampoco.',
 		);
 		assert.equal(
-			changeText(prev, compare(prev, [fresh]), before),
+			changeText(prev, [fresh], before),
 			'Desde tu revisión del 2026-12-02 03:05, las listas de esta página no han cambiado. Ninguno de los RFC de entonces se revisó esta vez.',
 		);
 	});
@@ -400,21 +446,70 @@ describe('readPrevious and compare', () => {
 		const bare = 'RFC,Resultado,Lista,Situación\r\nPRU850505CD2,Aparece,69-B,Presunto\r\n';
 		const prev = readPrevious(bare)!;
 		assert.equal(
-			changeText(prev, compare(prev, [presunto]), before),
+			changeText(prev, [presunto], before),
 			'Desde tu revisión anterior, no se sabe si el SAT actualizó las listas 69 y 69-B: tu archivo no trae su fecha. El RFC de entonces no cambió.',
 		);
 	});
 
+	describe('the 49 Bis, read notice by notice in the DOF', () => {
+		const read = (rows: number, stated: string) => [...before, { key: '49 Bis', stated, modified: null, rows }];
+		const start = 'Desde tu revisión del 2026-12-02 03:05';
+
+		it('is not updated by reading the DOF further on, only by a new notice', () => {
+			const prev = readPrevious(toCsv([presunto], read(16, '2026-12-20'), then))!;
+			const text = (lists: ReturnType<typeof read>) => changeText(prev, [presunto], lists);
+			assert.equal(text(read(16, '2027-01-20')), `${start}, las listas de esta página no han cambiado, y el RFC de entonces tampoco.`);
+			assert.equal(text(read(17, '2027-01-20')), `${start}, el SAT actualizó la lista 49 Bis. El RFC de entonces no cambió.`);
+		});
+
+		// The SAT had published them long before: calling them new, or changed, since that check would be false.
+		it('makes no one new or changed when the earlier check did not include it', () => {
+			const prev = readPrevious(csv)!;
+			const both = { rfc: 'PRU850505CD2', entries: [...(presunto.entries as never[]), FALSE_49] as never };
+			const only = (rfc: string) => ({ rfc, entries: [FALSE_49] as never });
+			// The last one was not in that check, so it is not one of «ellos».
+			const results = [both, fresh, only('FIC991231EF3'), only('CCC010101CC3'), only('OTR010101AA1')];
+			assert.deepEqual(Object.fromEntries(compare(prev, results)), {
+				PRU850505CD2: 'unseen',
+				NUE010101AA1: 'new',
+				FIC991231EF3: 'unseen',
+				CCC010101CC3: 'unseen',
+			});
+			const lists = [...after, { key: '49 Bis', stated: '2026-12-19', modified: null, rows: 16 }];
+			assert.equal(
+				changeText(prev, results, lists),
+				`${start}, el SAT actualizó la lista 69-B. De los 4 RFC de entonces: 1 aparece por primera vez. Esa revisión no incluyó la lista 49 Bis, y 3 de ellos aparecen en ella.`,
+			);
+		});
+
+		it('is named apart from the lists of that check, whether anyone is on it or not', () => {
+			const lists = read(16, '2026-12-19');
+			const one = readPrevious(toCsv([presunto], before, then))!;
+			const both = { rfc: 'PRU850505CD2', entries: [...(presunto.entries as never[]), FALSE_49] as never };
+			const text = (result: never) => changeText(one, [result], lists).slice(start.length);
+			assert.equal(text(presunto as never), ', las listas de entonces no han cambiado, y el RFC de entonces tampoco. Esa revisión no incluyó la lista 49 Bis, y el RFC no aparece en ella.');
+			assert.equal(text(both as never), ', las listas de entonces no han cambiado, y el RFC de entonces tampoco. Esa revisión no incluyó la lista 49 Bis, y el RFC aparece en ella.');
+			const four = readPrevious(csv)!;
+			const same = [presunto, clear('NUE010101AA1'), favor, clear('CCC010101CC3')];
+			assert.ok(changeText(four, same, lists).endsWith('ninguno de los 4 RFC cambió. Esa revisión no incluyó la lista 49 Bis, y ninguno aparece en ella.'));
+			assert.ok(changeText(four, [both, ...same.slice(1)], lists).endsWith('ninguno de los 4 RFC cambió. Esa revisión no incluyó la lista 49 Bis, y 1 de ellos aparece en ella.'));
+		});
+
+		it('counts the days since a notice, by Mexico City\'s calendar', () => {
+			assert.equal(ago('2026-07-10', Date.parse('2026-12-20T12:00:00-06:00')), 'hace 163 días');
+			assert.equal(ago('2026-12-19', Date.parse('2026-12-21T01:00:00Z')), 'hace 1 día'); // still the 20th there
+			assert.equal(ago('2026-12-20', Date.parse('2026-12-20T23:59:00-06:00')), 'hoy');
+		});
+	});
+
 	it('says what changed in one line, and which lists the SAT updated in between', () => {
 		const prev = readPrevious(csv)!;
-		const changes = compare(prev, [definitivo, fresh, clear('FIC991231EF3'), clear('CCC010101CC3')]);
 		assert.equal(
-			changeText(prev, changes, after),
+			changeText(prev, [definitivo, fresh, clear('FIC991231EF3'), clear('CCC010101CC3')], after),
 			'Desde tu revisión del 2026-12-02 03:05, el SAT actualizó la lista 69-B. De los 4 RFC de entonces: 1 aparece por primera vez, 1 cambió de situación y 1 ya no aparece.',
 		);
-		const same = compare(prev, [presunto, clear('NUE010101AA1'), favor, clear('CCC010101CC3')]);
 		assert.equal(
-			changeText(prev, same, before),
+			changeText(prev, [presunto, clear('NUE010101AA1'), favor, clear('CCC010101CC3')], before),
 			'Desde tu revisión del 2026-12-02 03:05, las listas de esta página no han cambiado, y ninguno de los 4 RFC cambió.',
 		);
 	});

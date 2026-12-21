@@ -3,11 +3,11 @@ import BaseHead from '../components/BaseHead.astro';
 import Footer from '../components/Footer.astro';
 import Header from '../components/Header.astro';
 import data from '../data/sat-listas.json';
-import { LISTS, MAX, SAT_PAGE, SETTLED_AFTER, listDate, numbers69B, perHundred, type Index } from '../sat-listas';
+import { DOF_PAGE, LISTS, MAX, SAT_PAGE, SETTLED_AFTER, listDate, numbers69B, perHundred, type Index } from '../sat-listas';
 
 // The notes are built from the head of src/data/sat-listas.json, which scripts/sat-listas/build.py
-// writes from the SAT's open data. The check runs in the visitor's browser: the script at the
-// bottom fetches the same file and looks up the RFC pasted, so they never leave the browser.
+// writes from the SAT's open data and the DOF. The check runs in the visitor's browser: the script at
+// the bottom fetches the same file and looks up the RFC pasted, so they never leave the browser.
 const lists = data.lists;
 const fmt = (n: number) => n.toLocaleString('en-US');
 const of69B = lists.find((list) => list.key === '69-B')!;
@@ -23,8 +23,8 @@ const counts = (list: (typeof lists)[number]) => {
 
 // The process of 69-B in numbers, computed from the same index at every build, so a refresh updates it.
 // It throws on a status, a date or a year a refresh should not bring, so a bad file stops the build.
-const dataDate = of69B.stated ?? of69B.modified.slice(0, 10);
-const n69 = numbers69B(data.rfc as unknown as Index, dataDate, of69B.modified.slice(0, 10));
+const fileDate = of69B.modified!.slice(0, 10);
+const n69 = numbers69B(data.rfc as unknown as Index, of69B.stated ?? fileDate, fileDate);
 const [definitivos, favorables, desvirtuados, presuntos] = perHundred([
 	n69.settled.definitivo,
 	n69.settled.favorable,
@@ -46,7 +46,7 @@ const peak = n69.years.reduce((best, year) => (year.total > best.total ? year : 
 const labeled = new Set([peak?.year, n69.last]);
 const unfinished = (year: number) => (n69.partial && year === n69.last ? ' (incompleto)' : '');
 
-const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 69, 69-B (EFOS) y 69-B Bis del SAT, con su situación y la fecha de cada lista. Gratis y sin registro: la revisión corre en tu navegador. Sitio no oficial.`;
+const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 69, 69-B (EFOS), 69-B Bis y 49 Bis del SAT, con su situación y la fecha de cada lista. Gratis y sin registro: la revisión corre en tu navegador. Sitio no oficial.`;
 
 // What a link preview (WhatsApp, X, Facebook) and a search engine read about the page. The image is
 // public/listas-sat.png, drawn from scripts/cards/: the title and «sitio no oficial», and no number,
@@ -54,7 +54,7 @@ const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 6
 // reads that one as a software app, which must carry an offer with a price and a rating or a review.
 const name = 'Revisa RFC en las listas del SAT';
 const imageUrl = new URL('/listas-sat.png', Astro.site);
-const imageAlt = `${name}: 69, 69-B y 69-B Bis. Datos abiertos del SAT. Sitio no oficial.`;
+const imageAlt = `${name}: 69, 69-B, 69-B Bis y 49 Bis. Datos del SAT y del DOF. Sitio no oficial.`;
 const about = {
 	'@context': 'https://schema.org',
 	'@type': 'WebPage',
@@ -63,7 +63,7 @@ const about = {
 	url: new URL('/listas-sat/', Astro.site).href,
 	inLanguage: 'es-MX',
 	isAccessibleForFree: true,
-	isBasedOn: SAT_PAGE,
+	isBasedOn: [SAT_PAGE, DOF_PAGE],
 	creator: { '@type': 'Person', name: 'Martin Morales Estrada', url: new URL('/', Astro.site).href },
 };
 ---
@@ -72,9 +72,9 @@ const about = {
 <html lang="es">
 	<head>
 		<BaseHead
-			title="Revisa RFC en las listas del SAT: 69, 69-B (EFOS) y 69-B Bis"
+			title="Revisa RFC en las listas del SAT: 69-B (EFOS), 49 Bis, 69 y 69-B Bis"
 			description={description}
-			keywords="lista negra SAT, 69-B, EFOS, validar RFC proveedores, lista 69 SAT, 69-B Bis, contribuyentes publicados SAT"
+			keywords="lista negra SAT, 69-B, EFOS, validar RFC proveedores, lista 69 SAT, 69-B Bis, 49 Bis, lista 49 Bis SAT, CFDI falsos, facturas falsas, contribuyentes publicados SAT"
 			image={imageUrl}
 			imageAlt={imageAlt}
 			locale="es_MX"
@@ -514,17 +514,18 @@ const about = {
 					<div class="hero">
 						<h1>{name}</h1>
 						<p class="role">
-							69 · 69-B · 69-B Bis<span class="sep" aria-hidden="true">·</span>datos abiertos del SAT<span
+							69&nbsp;(exigibles) · 69-B · 69-B&nbsp;Bis · 49&nbsp;Bis<span class="sep" aria-hidden="true">·</span>datos del SAT y del DOF<span
 								class="sep"
 								aria-hidden="true">·</span
 							>sitio no oficial
 						</p>
 						<p class="intro">
-							Pega hasta {fmt(MAX)} RFC, o sube un archivo, y ve si aparecen en tres listas que publica el SAT: la del artículo
-							69 (créditos fiscales exigibles), la del 69-B (operaciones inexistentes, la de los EFOS) y la del 69-B Bis
-							(pérdidas fiscales). La revisión se hace en tu navegador: los RFC que pegas no salen de tu computadora.
-							Hecho por <a href="/about">Martin Morales</a> con los datos abiertos del SAT. Es gratis, no pide registro y
-							no es un sitio oficial.
+							Pega hasta {fmt(MAX)} RFC, o sube un archivo, y ve si aparecen en cuatro listas que publica el SAT: la del
+							artículo 69 (créditos fiscales exigibles), la del 69-B (operaciones inexistentes, la de los EFOS), la del
+							69-B Bis (pérdidas fiscales) y la del 49 Bis (facturas falsas), que esta página lee aviso por aviso en el
+							Diario Oficial. La revisión se hace en tu navegador: los RFC que pegas no salen de tu computadora.
+							Hecho por <a href="/about">Martin Morales</a> con los datos abiertos del SAT y del Diario Oficial de la
+							Federación. Es gratis, no pide registro y no es un sitio oficial.
 						</p>
 					</div>
 
@@ -567,16 +568,16 @@ const about = {
 								en tu navegador. Guárdalo: la próxima vez, súbelo aquí y verás qué cambió.
 							</p>
 						</div>
-						<ol class="list" id="lista" translate="no" data-modified={JSON.stringify(lists.map((list) => list.modified))}></ol>
+						<ol class="list" id="lista" translate="no" data-modified={JSON.stringify(lists.flatMap((list) => list.modified ?? []))} data-dof={lists.find((list) => list.key === '49 Bis')!.stated}></ol>
 					</section>
 
 					<section class="notes" id="notas">
-						<h2>Las tres listas</h2>
+						<h2>Las cuatro listas</h2>
 						{
 							lists.map((list) => (
 								<p>
 									<strong>{LISTS[list.key].title}.</strong> {LISTS[list.key].what} En esta página:{' '}
-									{list.key === '69'
+									{list.key === '69' || list.key === '49 Bis'
 										? `${fmt(list.rfcs)} RFC`
 										: `${fmt(list.rows - list.skipped)} registros de ${fmt(list.rfcs)} RFC (${counts(list)})`}, {listDate(list)}.
 								</p>
@@ -592,8 +593,8 @@ const about = {
 							<strong>En los últimos años.</strong> De los {fmt(recent.total)} registros cuya presunción se publicó en el DOF
 							de {n69.recent.from} a {n69.recent.to}, el archivo muestra {many(recent.definitivo, 'definitivo')},
 							{fmt(recent.favorable)} con sentencia favorable, {many(recent.desvirtuado, 'desvirtuado')} y {fmt(recent.presunto)}
-							aún como {recent.presunto === 1 ? 'presunto' : 'presuntos'}; las sentencias favorables de esos años apenas
-							empiezan a llegar. Entre la presunción y el definitivo, los dos publicados en el DOF,
+							aún como {recent.presunto === 1 ? 'presunto' : 'presuntos'}; una sentencia favorable puede llegar años
+							después. Entre la presunción y el definitivo, los dos publicados en el DOF,
 							pasaron {fmt(n69.recent.days.median)} días en la mediana, unos {months} meses; la mitad de los casos tardó
 							entre {fmt(n69.recent.days.p25)} y {fmt(n69.recent.days.p75)} días ({fmt(n69.recent.days.n)} registros con
 							las dos fechas).
@@ -684,34 +685,37 @@ const about = {
 							<strong>La fuente.</strong> Los archivos de datos abiertos del SAT, en su página
 							<a href={SAT_PAGE} target="_blank" rel="noopener noreferrer">«Contribuyentes publicados»</a>. El SAT dice
 							en el archivo del 69-B que estos listados son de carácter público. Del 69-B se usa el listado completo, con
-							presuntos, desvirtuados, definitivos y sentencias favorables. Un RFC puede tener más de un registro en una
-							misma lista, y la página muestra cada uno.
+							presuntos, desvirtuados, definitivos y sentencias favorables. Los del 49 Bis no están en esos archivos: salen
+							de los avisos del <a href={DOF_PAGE} target="_blank" rel="noopener noreferrer">Diario Oficial de la
+							Federación</a>, leídos día por día con su servicio de datos abiertos, y cada resultado enlaza a su aviso. Un
+							RFC puede tener más de un registro en una misma lista, y la página muestra cada uno.
 						</p>
 						<p>
 							<strong>Las fechas.</strong> El SAT publica cada etapa en su página y en el Diario Oficial de la Federación
 							(DOF), y la página muestra las dos fechas como vienen en su archivo; cuando una casilla trae dos fechas,
-							muestra las dos. Qué efecto tiene cada publicación lo dice el artículo 69-B del Código Fiscal de la
-							Federación: <a href="https://www.diputados.gob.mx/LeyesBiblio/pdf/CFF.pdf" target="_blank" rel="noopener noreferrer"
+							muestra las dos. Del 49 Bis muestra la de su aviso en el DOF. Qué efecto tiene cada publicación, y los plazos
+							que abre, lo dicen los artículos 69-B, 69-B Bis y 49 Bis del Código Fiscal de la Federación: <a href="https://www.diputados.gob.mx/LeyesBiblio/pdf/CFF.pdf" target="_blank" rel="noopener noreferrer"
 								>su texto vigente, en la página de la Cámara de Diputados</a
 							>.
 						</p>
 						<p>
-							<strong>Qué guarda esta página.</strong> De los archivos del SAT solo toma el RFC, la lista, la situación y
-							las fechas. No muestra nombres ni busca por nombre: responde solo por los RFC que tú traes. Tampoco guarda
+							<strong>Qué guarda esta página.</strong> De los archivos del SAT y de los avisos del DOF solo toma el RFC, la
+							lista, la situación, las fechas y la clave del aviso. No muestra nombres ni busca por nombre: responde solo por los RFC que tú traes. Tampoco guarda
 							lo que pegas o subes, porque la revisión corre en tu navegador. Para decirte qué cambió desde tu revisión
 							anterior, lee el CSV que tú guardaste; de su lado no guarda nada. Puedes comprobarlo: después de tu primera
 							revisión, desconecta tu internet y sigue revisando; funciona igual, porque la página ya tiene las listas.
 						</p>
 						<p>
 							<strong>Lo que no se puede revisar.</strong> Del artículo 69 solo está la lista de créditos exigibles: un
-							contribuyente no localizado, o con créditos firmes, no aparece aquí. {fmt(of69B.skipped)} filas del 69-B no
+							contribuyente no localizado, o con créditos firmes, no aparece aquí. Del 49 Bis solo están los avisos
+							publicados hasta el último día leído del DOF: uno posterior no aparece. {fmt(of69B.skipped)} filas del 69-B no
 							traen RFC (el SAT escribe «XXXXXXXXXXXX»), así que tampoco. Y {fmt(of69B.unreadable)} fechas vienen mal
 							escritas en el archivo del 69-B: la página lo dice en lugar de adivinarlas.
 						</p>
 						<p>
 							<strong>No es asesoría fiscal.</strong> Esta página dice lo que publica el SAT y de qué fecha es cada lista.
 							No dice qué hacer si un proveedor aparece: esa decisión es tuya, o de quien lleva tu contabilidad. Las
-							listas cambian, así que antes de decidir, confirma en la página del SAT.
+							listas cambian, así que antes de decidir, confirma en la página del SAT y en el DOF.
 						</p>
 						<p>
 							<strong>Sitio no oficial.</strong> Esta página no es del SAT ni lo sustituye.
@@ -728,20 +732,23 @@ const about = {
 		<script>
 			import indexUrl from '../data/sat-listas.json?url';
 			import {
+				DOF_STALE_AFTER,
 				LISTS,
 				MAX,
-				SAT_PAGE,
 				SHOWN,
 				STALE_AFTER,
 				ageInDays,
+				ago,
 				changeText,
 				check,
 				compare,
 				csvName,
+				dateText,
 				fileText,
 				listDate,
 				readPrevious,
 				readRfcs,
+				sourceOf,
 				stageText,
 				standing,
 				summary,
@@ -750,11 +757,11 @@ const about = {
 				type Entry,
 				type Previous,
 				type Index,
+				type List,
 				type Read,
 				type Result,
 			} from '../sat-listas';
 
-			type List = { key: string; stated: string | null; modified: string };
 			type Data = { lists: List[]; rfc: Index };
 
 			const form = document.getElementById('revisar') as HTMLFormElement;
@@ -807,7 +814,7 @@ const about = {
 			const MARK = { against: 'Aparece', clear: 'No aparece' };
 
 			// The mark of what happened since the visitor's earlier check, if they brought one.
-			const CHANGE: Record<Change, string> = { new: 'Nuevo', changed: 'Cambió', gone: 'Antes aparecía', same: '' };
+			const CHANGE: Record<Change, string> = { new: 'Nuevo', changed: 'Cambió', gone: 'Antes aparecía', unseen: 'No revisado antes', same: '' };
 
 			function row(result: Result, lists: Map<string, List>, change?: Change): HTMLElement {
 				const kind = standing(result);
@@ -819,7 +826,7 @@ const about = {
 				item.append(title);
 				if (kind === 'clear') {
 					item.append(
-						el('p', 'who', 'No aparece en las listas que revisa esta página: la de créditos exigibles del 69, la del 69-B y la del 69-B Bis.'),
+						el('p', 'who', 'No aparece en las cuatro listas de esta página, con datos hasta las fechas de arriba. Del 69 solo se revisan los créditos exigibles. No es una constancia.'),
 					);
 				}
 				const per = new Map<string, number>();
@@ -828,19 +835,20 @@ const about = {
 					if (n > 1) item.append(el('p', 'who', `El SAT publica ${n} registros de este RFC en el ${key}; cada uno va aparte.`));
 				}
 				for (const one of result.entries) {
-					const [key, status, stages] = one as Entry;
+					const [key, status, stages, code] = one as Entry;
 					const entry = el('div', `entry ${standing({ rfc: result.rfc, entries: [one] })}`);
 					const head = el('p', 'when');
 					head.append(el('span', '', `Lista ${key}`), ' ', el('span', '', `Situación: ${status}`));
 					entry.append(head);
 					const meaning = LISTS[key]?.statuses[status];
 					if (meaning) entry.append(el('p', 'who', meaning));
-					for (const stage of stages) entry.append(el('p', 'stage', stageText(stage)));
+					// How long ago a notice came out says at a glance whether its term is still running.
+					for (const stage of stages) entry.append(el('p', 'stage', `${stageText(stage)}${code ? `, ${ago(stage[2], Date.now())}` : ''}`));
 					const foot = el('p', 'foot');
 					const info = lists.get(key);
 					foot.append(el('span', '', `${LISTS[key]?.title ?? key}${info ? `, ${listDate(info)}` : ''}`));
-					const link = el('a', '', 'Ver las listas en el SAT') as HTMLAnchorElement;
-					link.href = SAT_PAGE;
+					const link = el('a', '', code ? 'Ver el aviso en el DOF' : 'Ver las listas en el SAT') as HTMLAnchorElement;
+					link.href = sourceOf(one);
 					link.target = '_blank';
 					link.rel = 'noopener noreferrer';
 					foot.append(' ', link);
@@ -917,7 +925,7 @@ const about = {
 					last = { results, lists: data.lists, read, now: Date.now() };
 					exporter.hidden = false;
 					const more = [];
-					if (previous) more.push(changeText(previous, changes, data.lists));
+					if (previous) more.push(changeText(previous, results, data.lists));
 					if (read.extra) more.push(`Revisé los primeros ${fmt(MAX)}; ${fmt(read.extra)} quedaron sin revisar.`);
 					if (read.doubtful.length) {
 						const shown = read.doubtful.slice(0, 10).join(', ');
@@ -991,11 +999,17 @@ const about = {
 
 			form.hidden = false; // only now does Revisar run here, in the browser
 
+			const warnings = [];
 			const days = ageInDays(JSON.parse(list.dataset.modified ?? '[]'), Date.now());
 			if (days > STALE_AFTER) {
-				notice.textContent = `El archivo más reciente del SAT en esta página es de hace ${days} días. Puede que el SAT ya haya cambiado las listas: confirma en su página antes de decidir.`;
-				notice.hidden = false;
+				warnings.push(`El archivo más reciente del SAT en esta página es de hace ${days} días. Puede que el SAT ya haya cambiado las listas: confirma en su página antes de decidir.`);
 			}
+			const read = list.dataset.dof ?? '';
+			if (ageInDays([`${read}T00:00:00-06:00`], Date.now()) > DOF_STALE_AFTER) {
+				warnings.push(`Del 49 Bis, el Diario Oficial está leído hasta el ${dateText(read)}, ${ago(read, Date.now())}: un aviso posterior no aparece aquí.`);
+			}
+			notice.textContent = warnings.join(' ');
+			notice.hidden = !warnings.length;
 		</script>
 	</body>
 </html>

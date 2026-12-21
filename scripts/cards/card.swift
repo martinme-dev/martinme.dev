@@ -5,6 +5,9 @@
 //
 //   swiftc -O scripts/cards/card.swift -o "$TMPDIR/card" && "$TMPDIR/card" .
 //
+// If the compiler says that it doesn't support the SDK, name one of those in
+// /Library/Developer/CommandLineTools/SDKs with -sdk, and a -module-cache-path in $TMPDIR.
+//
 // It needs macOS (CoreText) and the Swift compiler. The text is drawn here, once, and the build
 // only copies the files: drawn on the build server it would come out in that machine's fonts
 // (src/pages/monterrey/casas-deshabitadas.png.ts draws no text for the same reason).
@@ -24,7 +27,7 @@ let cards = [
 	Card(
 		file: "public/listas-sat.png",
 		title: ["Revisa RFC en", "las listas del SAT"],
-		notes: [["69 · 69-B · 69-B Bis", "datos abiertos del SAT"]],
+		notes: [["69 · 69-B · 69-B Bis · 49 Bis", "datos del SAT y del DOF"]],
 		address: "martinme.dev/listas-sat"
 	),
 	Card(

@@ -1,29 +1,34 @@
-"""Turn three lists that the SAT publishes into the index behind /listas-sat.
+"""Turn four lists that the SAT publishes into the index behind /listas-sat.
 
-The lists, from https://www.sat.gob.mx/minisitio/DatosAbiertos/contribuyentes_publicados.html:
+Three are files, from https://www.sat.gob.mx/minisitio/DatosAbiertos/contribuyentes_publicados.html:
 
 - article 69 of the Código Fiscal, the taxpayers with tax debts that are due (Exigibles.csv);
 - article 69-B, the taxpayers presumed to invoice operations that don't exist, with what happened
   to each presumption (Listado_completo_69-B.csv);
 - article 69-B Bis, the taxpayers that took on tax losses improperly (Listado_69_B_Bis_Completo.csv).
 
-    python3 -I scripts/sat-listas/build.py <folder>
+The fourth is in none of its files: article 49 Bis, the taxpayers whose invoices the SAT found
+false. It names each one in a notice of its own in the Diario Oficial de la Federación (DOF), and
+refresh.py saves those notices in one file.
+
+    python3 -I scripts/sat-listas/build.py <folder> <notices.json>
 
 The folder holds the three files and, beside each, the response headers saved with it
 (<file>.headers, as refresh.py or `curl -D` writes them): the build takes the file's date from
 Last-Modified and checks its bytes against Content-MD5.
 
 It keeps only the RFC, the list, the status and the dates of each row. The names are dropped as
-each row is read, and so are the numbers of the SAT's notices. It writes src/data/sat-listas.json,
-one RFC per line. It reads no clock, so the same files always give the same output. If a file isn't
+each row is read, and so are the numbers of the SAT's notices; from the DOF it also keeps the
+notice's code, which the page links to. It writes src/data/sat-listas.json, one RFC per line. It reads no clock, so the same files always give the same output. If a file isn't
 what it expects, it says why and writes nothing. It also refuses files older than those already
-built, or a list less than half as long; --force builds anyway.
+built, a list less than half as long, or one that has lost a notice; --force builds anyway.
 """
 
 import argparse
 import base64
 import csv
 import hashlib
+import html
 import io
 import json
 import os
@@ -111,6 +116,14 @@ LISTS = (
         ),
     },
 )
+
+
+# Article 49 Bis, fraction X. The 16 notices published to 2026-12-20 have the same title and one
+# table: three rows of header, then the taxpayer. Anything else stops the build, to be read first.
+NOTICE_TITLE = re.compile(r'Oficio ([\d -]+) mediante el cual se comunica el nombre y la clave en el Registro Federal de '
+                          r'Contribuyentes a que se refiere la fracción X del artículo 49 Bis del Código Fiscal de la '
+                          r'Federación\.?', re.IGNORECASE)
+NOTICE_HEADER = 3
 
 
 class BadFile(Exception):
@@ -236,8 +249,61 @@ def read(spec, path, latest):
     return stated, rows
 
 
-def build(folder):
-    """The index of the three lists in a folder."""
+def named(notice):
+    """The RFC that a notice of article 49 Bis names. It holds names too, so no message prints a cell."""
+    where = 'the DOF notice %s' % notice['code']
+    title = NOTICE_TITLE.fullmatch(' '.join(notice['title'].split()))
+    if not title:
+        raise BadFile('%s is of another kind. Read it, and teach build.py what it means' % where)
+    text = html.unescape(re.sub(r'<[^>]+>', ' ', notice['html'])).upper()
+    if re.sub(r'\D', '', title[1]) not in re.sub(r'\D', '', text):
+        raise BadFile("%s came with the text of another: the number of its title isn't in it" % where)
+    tables = re.findall(r'(?is)<table\b.*?</table>', notice['html'])
+    rows = [[' '.join(html.unescape(re.sub(r'<[^>]+>', ' ', cell)).split())
+             for cell in re.findall(r'(?is)<t[dh]\b[^>]*>(.*?)</t[dh]>', row)]
+            for row in re.findall(r'(?is)<tr\b.*?</tr>', tables[0])] if len(tables) == 1 else []
+    if len(rows) <= NOTICE_HEADER or rows[0][:1] != ['R.F.C.']:
+        raise BadFile("%s doesn't hold the one table that names the taxpayer" % where)
+    found = [re.sub(r'[\s-]+', '', (row or [''])[0]).upper() for row in rows[NOTICE_HEADER:]]
+    if not all(RFC.fullmatch(rfc) for rfc in found):
+        raise BadFile('%s has a row that starts with no RFC (not shown)' % where)
+    left = set(RFC.findall(text)) - set(found)
+    if left:
+        raise BadFile('%s names %d RFC outside the rows read: has its table changed?' % (where, len(left)))
+    return found
+
+
+def add_notices(path, index):
+    """Article 49 Bis: adds each taxpayer named to the index, and gives what the list says of itself."""
+    path = Path(path)
+    try:
+        raw = path.read_bytes()
+        saved = json.loads(raw)
+        first, last, notices = saved['from'], saved['to'], saved['notices']
+    except (OSError, ValueError, KeyError, TypeError) as problem:
+        raise BadFile("%s, the DOF's notices, can't be read (%s): refresh.py writes it"
+                      % (path.name, type(problem).__name__)) from None
+    if not notices:
+        raise BadFile('%s holds no notice of article 49 Bis, and there were 16 by 2026-12-20' % path.name)
+    rfcs = []
+    for notice in notices:
+        # ISO dates sort as text, so the shape is checked first.
+        if not re.fullmatch(r'\d{4}-\d\d-\d\d', notice['date']) or not first <= notice['date'] <= last:
+            raise BadFile('the DOF notice %s is not dated from %s to %s' % (notice['code'], first, last))
+        for rfc in named(notice):
+            index.setdefault(rfc, []).append(
+                ['49 Bis', 'Comprobantes falsos', [['Publicación', '', notice['date']]], notice['code']])
+            rfcs.append(rfc)
+    return {
+        'key': '49 Bis', 'file': 'the DOF notices', 'url': 'https://sidof.segob.gob.mx/datos_abiertos', 'modified': None,
+        'stated': last, 'sha256': hashlib.sha256(raw).hexdigest(), 'rows': len(notices), 'rfcs': len(set(rfcs)),
+        'skipped': 0, 'unreadable': 0, 'statuses': {'Comprobantes falsos': len(rfcs)},
+        'notices': [notice['code'] for notice in notices],
+    }
+
+
+def build(folder, notices):
+    """The index of the three lists in a folder, and of the DOF's notices of article 49 Bis."""
     lists, index = [], {}
     for spec in LISTS:
         path = Path(folder) / spec['file']
@@ -270,6 +336,7 @@ def build(folder):
             'sha256': hashlib.sha256(raw).hexdigest(), 'rows': len(rows), 'rfcs': len({row[0] for row in kept}),
             'skipped': skipped, 'unreadable': unreadable, 'statuses': dict(sorted(statuses.items())),
         })
+    lists.append(add_notices(notices, index))
     return lists, index
 
 
@@ -287,7 +354,11 @@ def compare(before, lists):
         old = before.get(item['key'])
         if not old:
             continue
-        if item['modified'] < old['modified']:
+        gone = sorted(set(old.get('notices', ())) - set(item.get('notices', ())))
+        if gone:
+            raise BadFile('%s of the last build are missing: %s. The DOF takes none back. --force builds anyway'
+                          % (item['file'], ', '.join(map(str, gone))))
+        if item['modified'] and old['modified'] and item['modified'] < old['modified']:
             raise BadFile('%s is older (%s) than the one already built (%s). --force builds anyway'
                           % (item['file'], item['modified'], old['modified']))
         if item['stated'] and old.get('stated') and item['stated'] < old['stated']:
@@ -309,11 +380,12 @@ def dump(lists, index):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('folder', type=Path, help='the folder with the three files and their .headers')
+    parser.add_argument('notices', type=Path, help="the file with the DOF's notices of article 49 Bis")
     parser.add_argument('--out', type=Path, default=DATA, help='where to write (default: %(default)s)')
     parser.add_argument('--force', action='store_true', help='build even if a file is older or a list much shorter than the last build')
     args = parser.parse_args(argv)
     try:
-        lists, index = build(args.folder)
+        lists, index = build(args.folder, args.notices)
         if not args.force:
             compare(previous(args.out), lists)
     except BadFile as problem:
@@ -326,8 +398,9 @@ def main(argv=None):
     os.replace(half, args.out)  # all of the file or none of it
     print('%d RFC written to %s (%d KB)' % (len(index), args.out, len(text.encode('utf-8')) // 1024))
     for item in lists:
-        print('  %-8s %5d rows, %5d RFC, %d without an RFC, %d unreadable dates; file of %s%s'
-              % (item['key'], item['rows'], item['rfcs'], item['skipped'], item['unreadable'], item['modified'],
+        print('  %-8s %5d rows, %5d RFC, %d without an RFC, %d unreadable dates; %s%s'
+              % (item['key'], item['rows'], item['rfcs'], item['skipped'], item['unreadable'],
+                 'file of %s' % item['modified'] if item['modified'] else item['file'],
                  ', current to %s' % item['stated'] if item['stated'] else ''))
     return 0
 

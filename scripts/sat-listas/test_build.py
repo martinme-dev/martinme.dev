@@ -7,8 +7,10 @@ import base64
 import contextlib
 import csv
 import hashlib
+import html
 import io
 import json
+import re
 import tempfile
 import unittest
 from datetime import date
@@ -136,25 +138,53 @@ def folder(root, e69=None, b69=None, bis=None, encoding='cp1252', modified=None,
     return root
 
 
+NAME_49 = 'COMERCIALIZADORA IMAGINARIA, A.C.'
+TITLE_49 = ('Oficio 500-05-00-00-00-2026-99999 mediante el cual se comunica el nombre y la clave en el Registro Federal de '
+            'Contribuyentes a que se refiere la fracción X del artículo 49 Bis del Código Fiscal de la Federación.')
+HEAD_49 = ('<tr><td>R.F.C.</td><td>Nombre, denominación o razón social del Contribuyente</td>'
+           '<td>Número y fecha de oficio de resolución</td><td>Medio de notificación al contribuyente</td></tr>'
+           '<tr><td>Estrados de la autoridad</td><td>Buzón tributario</td></tr>'
+           '<tr><td>Fecha de fijación</td><td>Fecha en que surtió efectos la notificación</td>'
+           '<td>Fecha de notificación</td><td>Fecha en que surtió efectos la notificación</td></tr>')
+
+
+def notice(code=5793257, when='2026-07-10', rfcs=('AVI010101AA1',), title=TITLE_49, body=None, number='500-05-00-00-00-2026-99999'):
+    """A notice of article 49 Bis as refresh.py saves it, its HTML in the shape of the 16 read on 2026-12-20."""
+    rows = ''.join('<tr><td><p><span>%s</span></p></td><td>%s</td><td>500-39-00-2026-1 de fecha 1 de junio de 2026</td><td></td>'
+                   '<td></td><td>2 de junio de 2026</td><td>5 de junio de 2026</td></tr>' % (html.escape(rfc), NAME_49) for rfc in rfcs)
+    table_ = '<table>%s%s</table>' % (HEAD_49, rows) if body is None else body
+    return {'code': code, 'date': when, 'title': title, 'html': '<html><body><p>OFICIO: %s</p><p>Anexo 1</p>%s</body></html>' % (number, table_)}
+
+
+def dof(path, items=None, to='2026-12-20'):
+    """The file of the DOF's notices, as refresh.py writes it."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    saved = {'from': '2026-07-10', 'to': to, 'notices': [notice()] if items is None else items}
+    path.write_text(json.dumps(saved, ensure_ascii=False), encoding='utf-8')
+    return path
+
+
 class Case(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.out = self.tmp / 'out' / 'sat-listas.json'
 
-    def run_build(self, raw, *extra):
+    def run_build(self, raw, *extra, notices=None):
+        notices = notices or dof(self.tmp / 'dof.json')
         err = io.StringIO()
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-            code = build.main([str(raw), '--out', str(self.out), *extra])
+            code = build.main([str(raw), str(notices), '--out', str(self.out), *extra])
         return code, err.getvalue()
 
-    def built(self, raw, *extra):
-        code, err = self.run_build(raw, *extra)
+    def built(self, raw, *extra, notices=None):
+        code, err = self.run_build(raw, *extra, notices=notices)
         self.assertEqual(code, 0, err)
         return json.loads(self.out.read_text(encoding='utf-8'))
 
-    def refused(self, raw, reason, *extra):
+    def refused(self, raw, reason, *extra, notices=None):
         before = self.out.read_bytes() if self.out.exists() else None
-        code, err = self.run_build(raw, *extra)
+        code, err = self.run_build(raw, *extra, notices=notices)
         self.assertEqual(code, 1)
         self.assertIn('Refused', err)
         self.assertIn(reason, err)
@@ -166,6 +196,7 @@ class TheIndex(Case):
     def test_each_list_gives_its_status_and_dated_stages(self):
         data = self.built(folder(self.tmp / 'raw'))
         self.assertEqual(data['rfc'], {
+            'AVI010101AA1': [['49 Bis', 'Comprobantes falsos', [['Publicación', '', '2026-07-10']], 5793257]],
             'EMP010101AB1': [['69', 'Exigible', [['Primera publicación', '2024-03-15', '']]]],
             'FIC991231EF3': [['69-B Bis', 'Definitivo', [['Definitivo', '2025-05-14', '2025-05-30']]]],
             'PRU850505CD2': [['69-B', 'Definitivo', [['Presunto', '2019-03-12', '2019-03-25'],
@@ -175,7 +206,7 @@ class TheIndex(Case):
     def test_the_lists_say_where_and_when_they_come_from(self):
         raw = folder(self.tmp / 'raw')
         lists = {item['key']: item for item in self.built(raw)['lists']}
-        self.assertEqual([item['key'] for item in self.built(raw)['lists']], ['69', '69-B', '69-B Bis'])
+        self.assertEqual([item['key'] for item in self.built(raw)['lists']], ['69', '69-B', '69-B Bis', '49 Bis'])
         b = lists['69-B']
         self.assertEqual(b['file'], 'Listado_completo_69-B.csv')
         self.assertEqual(b['url'], 'https://wu1agsprosta001.blob.core.windows.net/agsc-publicaciones/Datos_abiertos/Documents_AGAFF/Listado_completo_69-B.csv')
@@ -192,7 +223,7 @@ class TheIndex(Case):
     def test_no_name_reaches_the_output(self):
         self.built(folder(self.tmp / 'raw'))
         text = self.out.read_text(encoding='utf-8')
-        for name in NAMES:
+        for name in (*NAMES, NAME_49):
             self.assertNotIn(name, text)
         self.assertNotIn('FICTICIA', text)
         self.assertNotIn('500-39-00', text)  # nor the numbers of the SAT's notices
@@ -252,7 +283,7 @@ class TheIndex(Case):
         for encoding in ('cp1252', 'utf-8'):
             with self.subTest(encoding=encoding):
                 raw = folder(self.tmp / encoding, e69=text69(rows), encoding=encoding)
-                self.assertEqual(sorted(self.built(raw)['rfc']), ['A&B010101AA2', 'FIC991231EF3', 'PRU850505CD2', 'ÑAÑ010101AA1'])
+                self.assertEqual(sorted(self.built(raw)['rfc']), ['A&B010101AA2', 'AVI010101AA1', 'FIC991231EF3', 'PRU850505CD2', 'ÑAÑ010101AA1'])
 
     def test_spaces_around_an_rfc_are_dropped(self):
         raw = folder(self.tmp / 'raw', e69=text69([row69(RFC=' EMP010101AB1 ')]))
@@ -260,7 +291,7 @@ class TheIndex(Case):
 
     def test_an_rfc_in_lowercase_or_with_a_space_or_hyphen_inside_is_read(self):
         raw = folder(self.tmp / 'raw', e69=text69([row69(RFC='emp010101ab1'), row69(RFC='AAA 010101-AA1')]))
-        self.assertEqual(sorted(self.built(raw)['rfc']), ['AAA010101AA1', 'EMP010101AB1', 'FIC991231EF3', 'PRU850505CD2'])
+        self.assertEqual(sorted(self.built(raw)['rfc']), ['AAA010101AA1', 'AVI010101AA1', 'EMP010101AB1', 'FIC991231EF3', 'PRU850505CD2'])
 
 
 class RowsWithoutRfc(Case):
@@ -372,6 +403,91 @@ class Refusals(Case):
 
     def test_a_list_with_no_rfc_stops_the_build(self):
         self.refused(folder(self.tmp / 'raw', bis=textbis([])), 'no rows')
+
+
+class Article49Bis(Case):
+    """The taxpayers whose invoices the SAT found false, each named in its own notice in the DOF."""
+
+    def test_the_list_says_how_many_notices_it_read_and_up_to_which_day(self):
+        items = [notice(), notice(code=5803162, when='2026-11-06', rfcs=('OTR020202BB2',))]
+        path = dof(self.tmp / 'two.json', items)
+        listed = self.built(folder(self.tmp / 'raw'), notices=path)['lists'][3]
+        self.assertEqual((listed['rows'], listed['rfcs'], listed['stated'], listed['modified']), (2, 2, '2026-12-20', None))
+        self.assertEqual(listed['notices'], [5793257, 5803162])
+        self.assertEqual(listed['statuses'], {'Comprobantes falsos': 2})
+        self.assertEqual(listed['sha256'], hashlib.sha256(path.read_bytes()).hexdigest())
+
+    def test_a_notice_that_names_two_gives_both(self):
+        data = self.built(folder(self.tmp / 'raw'), notices=dof(self.tmp / 'n.json', [notice(rfcs=('AVI010101AA1', 'A&Ñ020202BB2'))]))
+        self.assertIn('AVI010101AA1', data['rfc'])
+        self.assertIn('A&Ñ020202BB2', data['rfc'])
+        self.assertEqual((data['lists'][3]['rows'], data['lists'][3]['rfcs']), (1, 2))
+
+    def test_an_rfc_also_on_another_list_keeps_both(self):
+        data = self.built(folder(self.tmp / 'raw'), notices=dof(self.tmp / 'n.json', [notice(rfcs=('PRU850505CD2',))]))
+        self.assertEqual([entry[0] for entry in data['rfc']['PRU850505CD2']], ['69-B', '49 Bis'])
+
+    def test_a_notice_of_another_kind_stops_the_build(self):
+        for title in ('Oficio 500-05-2027-1 mediante el cual se deja sin efectos el del artículo 49 Bis del Código Fiscal de la Federación.',
+                      TITLE_49[:-1] + ', y se deja sin efectos.', 'Aclaración al ' + TITLE_49):
+            with self.subTest(title):
+                other = notice(code=5900001, title=title)
+                self.refused(folder(self.tmp / 'raw'), '5900001', notices=dof(self.tmp / 'n.json', [notice(), other]))
+
+    def test_a_table_that_is_not_the_one_expected_stops_the_build_without_printing_it(self):
+        row = '<tr><td>%s</td><td>' + NAME_49 + '</td></tr>'
+        for reason, body in {
+            'no table': '<p>' + NAME_49 + '</p>',
+            'two tables': '<table>%s%s</table>' % (HEAD_49, row % 'AVI010101AA1') * 2,
+            'another header': '<table>%s</table>' % (row % 'Clave' + row % 'x' + row % 'x' + row % 'AVI010101AA1'),
+            'nobody named': '<table>%s</table>' % HEAD_49,
+            'a row with no RFC': '<table>%s%s%s</table>' % (HEAD_49, row % 'AVI010101AA1', row % 'CLAVE RARA'),
+        }.items():
+            with self.subTest(reason):
+                err = self.refused(folder(self.tmp / 'raw'), '5793257', notices=dof(self.tmp / 'n.json', [notice(body=body)]))
+                self.assertNotIn('IMAGINARIA', err)
+                self.assertNotIn('CLAVE RARA', err)
+
+    def test_a_table_of_another_shape_never_loses_a_taxpayer_in_silence(self):
+        head = re.findall('<tr>.*?</tr>', HEAD_49)
+        rows = ['<tr><td>%s</td><td>x</td></tr>' % rfc for rfc in ('AVI010101AA1', 'OTR020202BB2', 'TER030303CC3')]
+        for reason, body in {
+            'a header of two rows': head[:2] + rows[:2],
+            'a header of one row': head[:1] + rows,
+            'a row that never closes': head + [rows[0], rows[1].replace('</tr>', ''), rows[2]],
+            'a table inside a cell': head + [rows[0], '<tr><td><table>%s</table></td></tr>' % rows[1], rows[2]],
+        }.items():
+            with self.subTest(reason):
+                one = notice(body='<table>%s</table>' % ''.join(body))
+                self.refused(folder(self.tmp / 'raw'), '5793257', notices=dof(self.tmp / 'n.json', [one]))
+
+    def test_a_taxpayer_named_outside_the_table_stops_the_build(self):
+        one = notice(body='<p>Y también OTR020202BB2.</p><table>%s<tr><td>AVI010101AA1</td></tr></table>' % HEAD_49)
+        self.assertNotIn('OTR020202BB2', self.refused(folder(self.tmp / 'raw'), '5793257', notices=dof(self.tmp / 'n.json', [one])))
+
+    def test_the_text_of_another_notice_stops_the_build(self):
+        # The service gave one page for two codes: the second taxpayer would be lost.
+        self.refused(folder(self.tmp / 'raw'), '5793257', notices=dof(self.tmp / 'n.json', [notice(number='500-05-00-00-00-2026-11111')]))
+
+    def test_a_notice_dated_outside_the_days_read_stops_the_build(self):
+        for when in ('2026-07-09', '2026-12-21', '10/07/2026'):
+            with self.subTest(when):
+                self.refused(folder(self.tmp / 'raw'), '5793257', notices=dof(self.tmp / 'n.json', [notice(when=when)]))
+
+    def test_no_notices_or_no_file_stop_the_build(self):
+        self.refused(folder(self.tmp / 'raw'), 'no notice', notices=dof(self.tmp / 'n.json', []))
+        self.refused(folder(self.tmp / 'raw'), 'missing.json', notices=self.tmp / 'missing.json')
+        cut = self.tmp / 'cut.json'
+        cut.write_text('{"from": "2026-07-10", "to": "2026-', encoding='utf-8')
+        self.refused(folder(self.tmp / 'raw'), 'cut.json', notices=cut)
+
+    def test_a_notice_of_the_last_build_that_is_gone_is_refused_unless_forced(self):
+        two = dof(self.tmp / 'two.json', [notice(), notice(code=5803162, when='2026-11-06', rfcs=('OTR020202BB2',))])
+        self.built(folder(self.tmp / 'raw'), notices=two)
+        # As many as before, but one of them is another: a count alone would not see it.
+        swapped = dof(self.tmp / 'swapped.json', [notice(), notice(code=5804505, when='2026-11-20', rfcs=('TER030303CC3',))])
+        self.refused(folder(self.tmp / 'raw'), '5803162', notices=swapped)
+        self.assertEqual(self.built(folder(self.tmp / 'raw'), '--force', notices=swapped)['lists'][3]['notices'], [5793257, 5804505])
 
 
 class AgainstTheLastBuild(Case):
