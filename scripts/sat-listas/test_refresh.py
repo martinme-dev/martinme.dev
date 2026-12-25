@@ -129,10 +129,10 @@ class Case(unittest.TestCase):
         self.addCleanup(setattr, refresh, 'WAITS', refresh.WAITS)
         refresh.WAITS = (0, 0)
 
-    def built_now(self):
-        """The index as built from the fixtures' files, as if refreshed before."""
+    def built_now(self, to='2026-12-25'):
+        """The index as built from the fixtures' files, as if refreshed before, with the DOF read to a day."""
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(build.main([str(fixtures.folder(self.tmp / 'before')), str(fixtures.dof(self.tmp / 'before.json')),
+            self.assertEqual(build.main([str(fixtures.folder(self.tmp / 'before')), str(fixtures.dof(self.tmp / 'before.json', to=to)),
                                          '--out', str(self.out)]), 0)
 
     def run_refresh(self, sat, *extra, today='2026-12-26'):
@@ -288,6 +288,27 @@ class TheDOF(Case):
         data = json.loads(self.out.read_text(encoding='utf-8'))
         self.assertEqual((dof.days()[-1], data['lists'][3]['stated']), ('2026-12-22', '2026-12-22'))
         self.assertNotIn('HOY060606FF6', data['rfc'])
+
+    def test_a_run_with_nothing_new_moves_the_day_the_page_states(self):
+        # What was read and held nothing is news too: without this, the page warns that its reading is old.
+        self.built_now(to='2026-12-20')
+        fixtures.folder(self.root / '2026-12-20')
+        before = json.loads(self.out.read_text(encoding='utf-8'))
+        sat = FakeSAT()
+        code, said = self.run_refresh(sat)
+        self.assertEqual(code, 0, said)
+        after = json.loads(self.out.read_text(encoding='utf-8'))
+        self.assertEqual((before['lists'][3]['stated'], after['lists'][3]['stated']), ('2026-12-20', '2026-12-25'))
+        self.assertEqual((after['rfc'], sat.gets()), (before['rfc'], []))
+
+    def test_check_says_up_to_which_day_the_page_was_read(self):
+        self.built_now(to='2026-12-20')
+        before = self.out.read_bytes()
+        code, said = self.run_refresh(FakeSAT(), '--check')
+        self.assertEqual(code, 0, said)
+        self.assertTrue(said.startswith('No file has changed since the last build. Nothing was downloaded.\n'), said)
+        self.assertIn('the page was built with the DOF read to 2026-12-20', said)
+        self.assertEqual((self.folders(), self.readings(), self.out.read_bytes()), ([], [], before))
 
     def test_a_weekend_edition_is_read(self):
         saturday = fixtures.notice(code=5810002, when='2026-12-19', rfcs=('SAB050505EE5',))

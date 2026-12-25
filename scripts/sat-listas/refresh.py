@@ -16,6 +16,7 @@ them all each time, so a day the service gave late is not lost. An edition that 
 weekday with no edition that is no holiday, stops it: better no refresh than a notice missed in
 silence.
 
+When nothing has changed, it builds again only so that the page states the last day of the DOF read.
 --check only says what changed. The raw files hold names, so the folder may not be inside the public
 site. A run may download public files from the SAT's host, so run it on Martin's yes.
 """
@@ -232,7 +233,10 @@ def main(argv=None, opener=fetch, today=None):
             print('49 Bis: %d new notice%s in the DOF' % (len(fresh), '' if len(fresh) == 1 else 's'))
         if not found and not fresh:
             print('No file has changed since the last build. Nothing was downloaded.')
-            return 0
+            print('49 Bis: no new notice to %s; the page was built with the DOF read to %s.' % (last, built['stated']))
+            if built['stated'] == last:
+                return 0
+        # A run with nothing new still builds, so that the page states the last day read.
         if args.check:
             return 0
         texts = ask_all(opener, [DOF + 'notas/docFuente/%d' % notice['code'] for notice in listed], page)
