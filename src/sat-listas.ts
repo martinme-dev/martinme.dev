@@ -421,6 +421,8 @@ export type Numbers69B = {
 	settled: Cohort;
 	/** The last complete years, summed, with the days from presumption to definitive. */
 	recent: { from: number; to: number; cohort: Cohort; days: Days };
+	/** Records whose «desvirtuado» the DOF published since `recent.from`, whatever they are now, and the years of their presumptions. */
+	rebutted: { n: number; first: number; last: number };
 };
 
 /**
@@ -477,6 +479,7 @@ export function numbers69B(index: Index, dataDate: string, fileDate: string): Nu
 	const byYear = new Map<number, Cohort>();
 	const days = new Map<number, number[]>();
 	const open = new Map<number, number>();
+	const rebuttals: { noticed: number; presumed: number }[] = [];
 	const empty = (year: number): Cohort => ({ year, total: 0, definitivo: 0, favorable: 0, desvirtuado: 0, presunto: 0 });
 	let undated = 0;
 	for (const entries of Object.values(index)) {
@@ -497,6 +500,9 @@ export function numbers69B(index: Index, dataDate: string, fileDate: string): Nu
 			byYear.set(year, cohort);
 			cohort.total += 1;
 			cohort[STATUS[status]] += 1;
+			const rebuttal = stage('Desvirtuado');
+			const noticed = rebuttal && earliest(rebuttal[2]);
+			if (noticed) rebuttals.push({ noticed: Number(noticed.slice(0, 4)), presumed: year });
 			const final = stage('Definitivo');
 			const [from, to] = [single(presumed[2]), final ? single(final[2]) : ''];
 			if (from && to && to >= from) days.set(year, [...(days.get(year) ?? []), daysBetween(from, to)]);
@@ -522,6 +528,7 @@ export function numbers69B(index: Index, dataDate: string, fileDate: string): Nu
 	const stillOpen = (year: number) => (open.get(year) ?? 0) > OPEN_LIMIT * (byYear.get(year)?.total ?? 0);
 	while (to > first && stillOpen(to)) to -= 1;
 	const from = to - RECENT_YEARS + 1;
+	const presumed = rebuttals.filter((one) => one.noticed >= from).map((one) => one.presumed);
 	const recentDays = [...days].filter(([year]) => year >= from && year <= to).flatMap(([, list]) => list);
 	return {
 		years,
@@ -532,6 +539,7 @@ export function numbers69B(index: Index, dataDate: string, fileDate: string): Nu
 		settledBy,
 		settled: sum(first, settledBy, settledBy),
 		recent: { from, to, cohort: sum(from, to, to), days: quartiles(recentDays) },
+		rebutted: { n: presumed.length, first: presumed.length ? Math.min(...presumed) : 0, last: presumed.length ? Math.max(...presumed) : 0 },
 	};
 }
 

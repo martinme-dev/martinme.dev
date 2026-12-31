@@ -36,6 +36,9 @@ const recent = n69.recent.cohort;
 const many = (n: number, word: string) => `${fmt(n)} ${word}${n === 1 ? '' : 's'}`;
 const months = Math.round(n69.recent.days.median / 30.4375);
 const asOf = listDate(of69B);
+// Those who rebutted a presumption lately come from older ones: without this, a zero reads as «nobody does any more».
+const { n: rebutted, first: oldest, last: newest } = n69.rebutted;
+const older = rebutted ? ` Los desvirtuados que el DOF publicó desde ${n69.recent.from} (${fmt(rebutted)}) vienen de presunciones de ${oldest === newest ? oldest : `${oldest} a ${newest}`}.` : '';
 // The chart's scale: a power of ten, or half of one, in clean steps from zero to just above the highest year.
 const highest = Math.max(1, ...n69.years.map((year) => year.total));
 const power = 10 ** Math.floor(Math.log10(highest));
@@ -594,7 +597,7 @@ const about = {
 							de {n69.recent.from} a {n69.recent.to}, el archivo muestra {many(recent.definitivo, 'definitivo')},
 							{fmt(recent.favorable)} con sentencia favorable, {many(recent.desvirtuado, 'desvirtuado')} y {fmt(recent.presunto)}
 							aún como {recent.presunto === 1 ? 'presunto' : 'presuntos'}; una sentencia favorable puede llegar años
-							después. Entre la presunción y el definitivo, los dos publicados en el DOF,
+							después.{older} Entre la presunción y el definitivo, los dos publicados en el DOF,
 							pasaron {fmt(n69.recent.days.median)} días en la mediana, unos {months} meses; la mitad de los casos tardó
 							entre {fmt(n69.recent.days.p25)} y {fmt(n69.recent.days.p75)} días ({fmt(n69.recent.days.n)} registros con
 							las dos fechas).

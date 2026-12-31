@@ -560,6 +560,17 @@ describe('numbers69B', () => {
 		assert.deepEqual([yearEnd.recent.from, yearEnd.recent.to, yearEnd.partial], [2021, 2024, false]);
 	});
 
+	it('counts who rebutted it by the year of the notice, not of the presumption, whatever their situation is now', () => {
+		// DDD's notice is of 2016, before the last years, which run from 2021 to 2024.
+		assert.deepEqual(numbers.rebutted, { n: 0, first: 0, last: 0 });
+		const more = {
+			...index,
+			NNN010101NN1: [rec('Desvirtuado', [['Presunto', '2017-04-01', '2017-04-25'], ['Desvirtuado', '2021-01-04', '2021-01-20']])],
+			OOO010101OO1: [rec('Sentencia favorable', [['Presunto', '2019-10-01', '2019-10-18'], ['Desvirtuado', '2025-02-05', '2025-04-04'], ['Sentencia favorable', '2025-02-05', '2025-04-04']])],
+		} as never;
+		assert.deepEqual(numbers69B(more, '2026-10-31', '2026-11-18').rebutted, { n: 2, first: 2017, last: 2019 });
+	});
+
 	it(`waits until at most ${OPEN_LIMIT * 100}% of a year's records are still open before counting it among the last years`, () => {
 		const closed = { ...index, III010101II1: [rec('Definitivo', [['Presunto', '2025-10-20', '2025-11-03'], ['Definitivo', '2026-05-01', '2026-05-20']])] } as never;
 		assert.deepEqual([numbers69B(closed, '2026-10-31', '2026-11-18').recent.to, numbers69B(closed, '2026-10-31', '2026-11-18').recent.days.n], [2025, 3]);
