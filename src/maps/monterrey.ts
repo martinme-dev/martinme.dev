@@ -153,6 +153,7 @@ async function load() {
 
 function layout() {
 	width = container.clientWidth;
+	// cartograms.css holds the same height while the map loads.
 	height = Math.round(Math.min(width * (width < 600 ? 1.0 : 0.72), Math.max(320, window.innerHeight * 0.85)));
 	const dpr = window.devicePixelRatio || 1;
 	for (const c of [base, overlay, terrainCanvas]) {
@@ -693,7 +694,7 @@ detailsButton.addEventListener('click', () => {
 
 function renderLegend() {
 	const legend = d3.select('#legend');
-	legend.selectAll('*').remove();
+	legend.text(''); // everything, text included: the page sends a first legend to hold this space
 	const v = vars.get(colorVar);
 	measureNote(v, es);
 	const gradient = (scale: (x: number) => string, lo: number, hi: number, log = false) => {

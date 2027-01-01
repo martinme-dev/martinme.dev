@@ -14,9 +14,10 @@ interface Props {
 	search: string;
 	searchLabel?: string;
 	hint: string;
+	note?: string;
 	data?: Record<string, string>;
 }
-const { map, title, intro, canvas, imageAlt, search, searchLabel = search, hint, data } = Astro.props;
+const { map, title, intro, canvas, imageAlt, search, searchLabel = search, hint, note, data } = Astro.props;
 const lang = language(Astro.url.pathname);
 const es = lang === 'es';
 const alternate = es ? 'en' : 'es';
@@ -94,8 +95,9 @@ const shared = commonPlaces(country, city);
 					<button id="zoom-reset" type="button" aria-label={es ? 'Ver todo el mapa' : 'Reset zoom'}>⟲</button>
 				</div>
 			</div>
-			<div id="legend" class="legend"></div>
-			<p class="measure-note" id="measure-note" hidden></p>
+			{/* While the map loads, the first view's legend and note hold their place unseen. renderLegend() then draws them. */}
+			<div id="legend" class="legend"><slot name="legend" /></div>
+			<p class="measure-note" id="measure-note" hidden={!note}>{note}</p>
 			<p id="map-hint">{hint} <span class="key-hint">{es ? 'Con el teclado usa +, − y las flechas. El 0 restablece el mapa.' : 'Use +, − and the arrow keys. Press 0 to reset.'}</span></p>
 		</div>
 	</div>

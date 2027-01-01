@@ -70,6 +70,11 @@ const description = es
 			<option value="density">{es ? 'Densidad (hab./km²)' : 'Density (people/km²)'}</option>
 			<option value="state">{es ? 'Estado' : 'State'}</option>
 		</Fragment>
+		<Fragment slot="legend">
+			{(es ? ['1 mil', '10 mil', '50 mil', '200 mil', '500 mil', '2 M'] : ['1K', '10K', '50K', '200K', '500K', '2 M']).map((size) =>
+				<div class="legend-item"><span class="legend-swatch"></span><span>{size}</span></div>
+			)}
+		</Fragment>
 	</MapExplorer>
 
 	<div class="map-story prose">

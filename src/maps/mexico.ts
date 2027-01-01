@@ -127,7 +127,7 @@ async function load() {
 // Fit both maps to the canvas and convert every vertex to screen space once.
 function layout() {
 	width = container.clientWidth;
-	height = Math.round(width * (width < 600 ? 0.85 : ASPECT));
+	height = Math.round(width * (width < 600 ? 0.85 : ASPECT)); // cartograms.css holds the same height while the map loads
 	const dpr = window.devicePixelRatio || 1;
 	for (const c of [base, overlay]) {
 		c.width = Math.round(width * dpr);
@@ -314,7 +314,7 @@ base.addEventListener('pointerleave', () => {
 
 function renderLegend() {
 	const legend = d3.select('#legend');
-	legend.selectAll('*').remove();
+	legend.text(''); // everything, text included: the page sends a first legend to hold this space
 	const v = vars.get(colorVar);
 	measureNote(v, es);
 	if (v) {

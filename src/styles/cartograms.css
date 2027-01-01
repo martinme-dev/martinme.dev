@@ -243,7 +243,15 @@
 	font-size: max(0.78em, 0.88rem);
 	line-height: 1.4;
 }
-#map-panel .loading { padding: 3em 0; }
+/* Hold the map's place while it loads, so the text below doesn't jump. layout() in src/maps sets the same heights. */
+#map-panel:disabled .map-figure { container-type: inline-size; }
+#map-panel:disabled .map { display: grid; place-items: center; aspect-ratio: 1 / 0.64; }
+#map-panel:disabled .map.metro { aspect-ratio: 1 / 0.72; max-height: max(320px, 85svh); }
+#map-panel:disabled :is(#legend, .measure-note, #map-hint) { visibility: hidden; }
+@container (width < 600px) {
+	#map-panel:disabled .map { aspect-ratio: 1 / 0.85; }
+	#map-panel:disabled .map.metro { aspect-ratio: 1; }
+}
 .measure-note { color: #dce3ef; }
 .key-hint { display: none; }
 .map-figure:has(canvas:focus-visible) .key-hint { display: inline; }

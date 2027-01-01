@@ -3,6 +3,7 @@ import { border, housing as housingPages, language, mexico, monterrey } from '..
 import MapExplorer from './MapExplorer.astro';
 import CensusDownloads from './CensusDownloads.astro';
 import Page from '../layouts/Page.astro';
+import { formatValue } from '../cartogram-ui';
 import metrics from '../assets/monterrey-cartogram/metrics.json';
 import basemapMetrics from '../assets/monterrey-cartogram/basemap-metrics.json';
 import variables from '../assets/monterrey-cartogram/variables.json';
@@ -68,6 +69,8 @@ const t = es
 			canvas: "Metro Monterrey's urban census tracts, sized by population",
 		};
 
+const firstColor = variables.variables.find((v) => v.id === 'empty')!;
+
 // Strings the browser script needs, in the page's language.
 const client = es
 	? {
@@ -95,7 +98,8 @@ const imageAlt = es
 >
 	<link slot="head" rel="preload" as="fetch" href={topoUrl} crossorigin />
 	<MapExplorer map="city" title={t.h1} intro={t.subtitle} canvas={t.canvas} imageAlt={imageAlt}
-		search={t.search} hint={t.hint} data={{ 'data-strings': JSON.stringify(client), 'data-homes': JSON.stringify(homes) }}>
+		search={t.search} hint={t.hint} note={(es ? firstColor.description_es : firstColor.description) + '.'}
+		data={{ 'data-strings': JSON.stringify(client), 'data-homes': JSON.stringify(homes) }}>
 		<Fragment slot="related">
 			{' '}<a id="compare-homes" href={housingPages[lang] + '#municipios'}>
 				{es ? 'Comparar viviendas deshabitadas por municipio' : 'Compare empty homes by municipio'}
@@ -113,6 +117,13 @@ const imageAlt = es
 			<option value="municipio">{t.municipio}</option>
 		</Fragment>
 		<button slot="toggle" id="details" type="button" aria-pressed="true">{t.details}</button>
+		<Fragment slot="legend">
+			<div class="legend-title">{es ? firstColor.label_es : firstColor.label}</div>
+			<div class="legend-item">≤ {formatValue(firstColor, firstColor.domain[0], es)}</div>
+			<div class="legend-bar"></div>
+			<div class="legend-item">≥ {formatValue(firstColor, firstColor.domain[1], es)}</div>
+			<div class="legend-item"><span class="legend-swatch"></span><span>{client.noValue}</span></div>
+		</Fragment>
 	</MapExplorer>
 
 	{es ? (
