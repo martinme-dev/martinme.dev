@@ -2,16 +2,16 @@
 title: 'Why Caylent'
 description: 'What my first year at an AWS consulting company taught me, and why I think consulting is the most underrated way to grow as an engineer.'
 pubDate: 'Mar 19 2026'
-updatedDate: 'Oct 15 2026'
+updatedDate: 'Dec 31 2026'
 ---
 
-In my first year at [Caylent](https://caylent.com) I went from never having touched OpenSearch to helping migrate a bank's data warehouse to a data lake on AWS. This post is about the place that made that possible, and why I think consulting is underrated.
+In my first year at [Caylent](https://caylent.com) I went from never having touched OpenSearch to helping migrate a data warehouse to a data lake on AWS. This post is about the place that made that possible, and why I think consulting is underrated.
 
 ## One year, five projects
 
-My first project was an OpenSearch implementation for a hospitality tech company. I had never used OpenSearch. I learned it by building it: parent-child models, denormalization, semantic search, and why you'd choose it over ScyllaDB or DynamoDB for certain access patterns.
+My first project was an OpenSearch implementation. I had never used OpenSearch. I learned it by building it: parent-child models, denormalization, semantic search, and why you'd choose it over ScyllaDB or DynamoDB for certain access patterns.
 
-Then a database migration with a live cutover. Then a Kubernetes-based data platform. Then a QuickSight analytics layer. By the end of that year I was on the largest project of my career: moving a bank's legacy Oracle warehouse to Apache Iceberg with Lake Formation, Glue, Athena, Terraform, and Argo Workflows on EKS. I traced a reconciliation mismatch to its root cause and helped bring production data to zero variance against the source.
+Then a database migration with a live cutover. Then a Kubernetes-based data platform. Then a QuickSight analytics layer. By the end of that year I was on the largest project of my career: moving a legacy Oracle warehouse to Apache Iceberg with Lake Formation, Glue, Athena, Terraform, and Argo Workflows on EKS. I traced a reconciliation mismatch to its root cause and helped bring production data to zero variance against the source.
 
 Not because I'm exceptional. Because the environment made that progression possible.
 
