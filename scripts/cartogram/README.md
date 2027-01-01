@@ -1,6 +1,10 @@
 # Mexico cartogram pipeline
 
-Rebuilds `src/assets/cartogram/mexico.topo.json` (both maps, one topology) and `metrics.json` (measured accuracy) from INEGI's official files.
+**Current maps.** Start with [the paired border calculation](paired/README.md). It checks both maps against local census files and builds into a new folder. The national and city cartograms share a solver. The housing page uses geographic borders and its own two tables.
+
+## Source preparation and earlier engine
+
+The commands below document the earlier builds, including the original sources. Running the legacy scripts directly can replace the paired maps with different coordinates. Use a separate checkout for preparing inputs. The paired build needs the two cleaned land files, not the old cartogram executable.
 
 ```bash
 python3 -m venv ~/.cache/martinme-cartogram/venv
@@ -19,21 +23,27 @@ SIZE_VAR=P3YM_HLI ~/.cache/martinme-cartogram/venv/bin/python scripts/cartogram/
 - **Population:** INEGI, *Censo 2020, ITER*, municipal totals (`POBTOT`, `LOC = 0000`). Total: 126,014,024.
 - **State names** (`src/assets/cartogram/states.json`). The v2 map's HDI and 2024 winning party per state had no recorded source, so they now live in `legacy/state_attributes_unsourced.json` and are not shown on the site.
 
-## Method
+## Earlier method
 
-1. **Topology** (mapshaper): project to Albers equal-area (INEGI's own parallels, 17.5° and 29.5°), `-clean` the source slivers, and simplify each shared border once. Neighbours share every border point, so they cannot overlap.
+1. **Topology** (mapshaper): project to Albers equal-area (INEGI's own parallels, 17.5° and 29.5°), `-clean` the source slivers, and simplify each shared border once. Neighbours share border points. A deformation can still fold a border and introduce overlap.
 2. **Densify** long straight edges, so borders can bend smoothly when the map deforms.
 3. **Cartogram** (cartogram-cpp, Gastner, Seguy & More 2018): runs on exactly these points (`-S`, `--skip_projection`), so every point keeps a twin in the normal map. That one-to-one match is what makes the morph possible.
 4. **One file, two coordinate sets:** standard TopoJSON plus a `cartogram` member with its own arcs and transform.
 5. **Checks:** total population, municipio count, area error per municipio, invalid polygons, and overlap, written to `metrics.json`. The cartogram page reads its numbers from there.
 
+The solver can finish writing a file after reporting that it ran out of iterations. The published population run reached that limit. Its measured errors still met the aggregate thresholds below. We keep the convergence flag separate. With `REUSE_ENGINE=1`, the national builder also checks the input geometry, census targets and recorded engine arguments before using a previous run.
+
+Both maps flag places whose measured area differs from its target by more than 5%, the same tolerance used for the 90th percentile. Values under `area_warnings_pct` are signed percentages, measured after decoding and repairing the exported polygons. The test uses unrounded values. A negative number means too little area. State warnings sum the areas of the corresponding municipios. A separate field, `covered_pct`, records the share covered by later fills where it exceeds 5%, taking the union of overlaps in canvas paint order. It estimates coverage before strokes, selection highlights or pixel rounding. Monterrey uses its minimum-adjusted targets. The minimum adds weight to small tracts so they stay visible. It leaves the census counts unchanged.
+
 ## Variables
 
-`variables.py` holds one catalog of census rates, each with INEGI's own denominator (people aged 3+ for languages, aged 15+ for literacy, occupied homes with captured characteristics for housing). State and national values are INEGI's official rows, never averages of municipios, and the build fails unless every count sums exactly from municipios to states to the nation.
+The two maps share one definition per measure in `measures.py`, including its INEGI columns, unit and labels in both languages. Each map chooses an order and groups. A missing denominator means INEGI supplies an average. A withheld cell or a zero divisor yields no percentage.
+
+`variables.py` uses official municipio, state and national totals for Mexico. The build checks that the counts sum exactly at each level. It never averages local rates. `metro.py` reads tracts and whole municipios from the Nuevo León file. To change a shared definition, regenerate both exports and run `python3 -m unittest discover -s scripts/cartogram`. The tests compare every shared municipal rate by census ID. They also check that both files carry the current definitions.
 
 **Size by counts, color by rates.** Area can only mean "how many," so only counts get their own cartogram (`SIZE_VAR`), and only when they are distinct: at least 25% of the population map must double or halve. Indigenous-language speakers (87%), homes without any communication technology (74%), homes without electricity (66%), illiterate people (57%), and Afro-Mexican people (29%) qualify; people 65+ (5%) and without health coverage (4%) stay color-only. A size-by map ships only if it meets thresholds set before seeing results: median area error ≤ 2%, 90th percentile ≤ 5%, count-weighted ≤ 3%, overlap ≤ 0.5%, self-crossing area ≤ 0.1%.
 
-## Monterrey
+## Earlier Monterrey fit
 
 ```bash
 ~/.cache/martinme-cartogram/venv/bin/python scripts/cartogram/metro.py    # tracts: land, people, empty homes

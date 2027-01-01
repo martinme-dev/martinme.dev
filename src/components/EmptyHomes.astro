@@ -1,0 +1,281 @@
+---
+import Page from '../layouts/Page.astro';
+import HousingMap from './HousingMap.astro';
+import HousingTable from './HousingTable.astro';
+import { housing, language } from '../navigation';
+import { count as n, percent as pct } from '../empty-homes';
+import summary from '../assets/monterrey/empty-homes.json';
+import topoUrl from '../assets/monterrey/empty-homes.topo.json?url';
+
+const lang = language(Astro.url.pathname);
+const es = lang === 'es';
+const other = es ? 'en' : 'es';
+const { state, metro, metro_2020: later, tracts, municipios } = summary;
+const [leftOutA, leftOutB] = later.left_out;
+const city = municipios.find((m) => m.name === 'Monterrey')!;
+const contact = 'martin@martinme.dev';
+const subject = es ? 'Casas deshabitadas en Monterrey, Censo 2020' : 'Empty homes in Monterrey, 2020 census';
+const title = es
+	? 'Casas deshabitadas en Monterrey y su zona metropolitana (Censo 2020)'
+	: 'Empty homes in metro Monterrey (2020 census)';
+const description = es
+	? `El INEGI contó ${n(metro.empty)} viviendas deshabitadas en la zona metropolitana de Monterrey en 2020 (${pct(metro.share)}). Compara los ${metro.municipios} municipios y explora el mapa por AGEB.`
+	: `INEGI counted ${n(metro.empty)} empty homes in metro Monterrey in 2020 (${pct(metro.share)}). Compare its ${metro.municipios} municipios and explore the map by urban census tract.`;
+const imageAlt = es
+	? 'Centro de la zona metropolitana de Monterrey. El tono más claro indica un mayor porcentaje de viviendas deshabitadas por AGEB en 2020.'
+	: 'Central metro Monterrey. Lighter areas had a higher share of empty homes in the 2020 census.';
+const source = 'https://www.inegi.org.mx/programas/ccpv/2020/';
+const downloads = [
+	{
+		id: 'municipios', url: '/monterrey/casas-deshabitadas-municipios.csv',
+		label: `${metro.municipios} municipios`,
+		summary: es
+			? `Las ${n(metro.empty)} viviendas deshabitadas de la tabla. Incluye zonas urbanas y rurales.`
+			: `All ${n(metro.empty)} empty homes in the table, including both urban and rural areas.`,
+	},
+	{
+		id: 'ageb', url: '/monterrey/casas-deshabitadas.csv',
+		label: es ? `${n(tracts.count)} AGEB urbanas` : `${n(tracts.count)} urban tracts`,
+		summary: es
+			? `Las áreas del mapa. Las cifras publicadas por AGEB suman ${n(tracts.empty_published)} viviendas deshabitadas.`
+			: `The areas on the map. Published tract counts add up to ${n(tracts.empty_published)} empty homes.`,
+	},
+].map((file) => ({ ...file, name: `casas-deshabitadas-monterrey-${file.id}-2020.csv` }));
+
+// Different geographic units, different totals. Each download describes its own scope.
+const datasets = downloads.map((file) => ({
+	'@context': 'https://schema.org',
+	'@type': 'Dataset',
+	name: title + ' · ' + file.label,
+	description: file.summary + ' ' + title,
+	url: new URL(housing[lang] + '#' + file.id, Astro.site).href,
+	inLanguage: es ? 'es-MX' : 'en',
+	spatialCoverage: 'Zona metropolitana de Monterrey, Nuevo León, México',
+	temporalCoverage: summary.census_day.slice(0, 7),
+	isBasedOn: source,
+	isAccessibleForFree: true,
+	keywords: ['viviendas deshabitadas', 'Monterrey', 'Nuevo León', file.id, 'Censo de Población y Vivienda 2020', 'INEGI'],
+	variableMeasured: [...(file.id === 'ageb' ? ['Habitantes'] : []), 'Viviendas particulares',
+		'Viviendas particulares deshabitadas', 'Porcentaje de viviendas particulares deshabitadas'],
+	creator: { '@type': 'Person', name: 'Martin Morales Estrada', url: new URL('/', Astro.site).href },
+	distribution: {
+		'@type': 'DataDownload', name: file.name, encodingFormat: 'text/csv', inLanguage: 'es-MX',
+		contentUrl: new URL(file.url, Astro.site).href,
+	},
+}));
+---
+
+<Page title={title} description={description} image={new URL('/monterrey/casas-deshabitadas.png', Astro.site)} imageAlt={imageAlt}>
+	<Fragment slot="head">
+		<link rel="preload" as="fetch" href={topoUrl} crossorigin />
+		<script type="application/ld+json" set:html={JSON.stringify(datasets).replace(/</g, '\\u003c')} />
+	</Fragment>
+	<article>
+		<header>
+			<p class="edition">
+				<span>{es ? 'INEGI · Censo de marzo de 2020' : 'INEGI · March 2020 census'}</span>
+				<a id="lang-switch" lang={other} hreflang={other} href={housing[other]}>{es ? 'English' : 'Español'}</a>
+			</p>
+			<h1>{es ? 'Casas deshabitadas en la zona metropolitana de Monterrey' : 'Empty homes in metro Monterrey'}</h1>
+			<p class="fact">
+				{es ? (
+					<><strong>{n(metro.empty)}</strong> de {n(metro.homes)} viviendas particulares estaban deshabitadas <span>({pct(metro.share)})</span>.</>
+				) : (
+					<><strong>{n(metro.empty)}</strong> of {n(metro.homes)} private homes were uninhabited <span>({pct(metro.share)})</span>.</>
+				)}
+			</p>
+			<p class="limit">
+				{es
+					? 'El censo registró viviendas sin residentes habituales. No permite saber cuántas estaban abandonadas.'
+					: 'The census counted homes without usual residents. It cannot tell us which ones were abandoned.'}
+			</p>
+			<nav aria-label={es ? 'En esta página' : 'On this page'}>
+				<a href="#municipios">{es ? `Comparar los ${metro.municipios} municipios` : `Compare all ${metro.municipios} municipios`}</a>
+				<a href="#datos">{es ? 'Descargar datos' : 'Download data'}</a>
+			</nav>
+		</header>
+		<HousingMap imageAlt={imageAlt} />
+		<HousingTable />
+
+		<div class="prose">
+			{es ? (
+				<>
+					<h2>¿Cuántas casas abandonadas había?</h2>
+					<p>
+						El censo no lo dice. Una vivienda deshabitada puede estar en venta, en renta, recién terminada o
+						abandonada. El INEGI las contó juntas. En el <strong>municipio de Monterrey</strong> fueron
+						{' '}{n(city.empty)} ({pct(city.share)}), en la <strong>zona metropolitana</strong> {n(metro.empty)}
+						{' '}({pct(metro.share)}) y en <strong>Nuevo León</strong> {n(state.empty)} ({pct(state.share)}).
+					</p>
+					<details>
+						<summary>Cómo leer el mapa y sus límites</summary>
+						<p>Una AGEB urbana (área geoestadística básica) reúne varias manzanas. Su clave identifica un área del censo, que puede cruzar los límites de una colonia.</p>
+						<p>
+							El INEGI contó casas y departamentos terminados y listos para habitarse en los que nadie vivía de
+							forma habitual cuando levantó el censo del 2 al 27 de marzo de 2020. Separó las viviendas de uso
+							temporal y las que funcionaban como negocio. La Encuesta Intercensal 2025 estudió viviendas
+							habitadas. Este mapa describe marzo de 2020.
+						</p>
+						<p>Cuanto más claro el color, mayor el porcentaje. Una superficie extensa puede tener pocas viviendas. Elige una AGEB para ver los conteos.</p>
+						<p>
+							Las rayas marcan {tracts.not_published} AGEB donde el INEGI reserva una cifra necesaria para calcular el porcentaje.
+							En otras {tracts.no_homes} no había viviendas particulares.
+						</p>
+					</details>
+				</>
+			) : (
+				<>
+					<h2>How many homes were abandoned?</h2>
+					<p>
+						The census cannot tell us. An uninhabited home could be for sale, for rent, newly built or abandoned.
+						INEGI counted them together. There were {n(city.empty)} ({pct(city.share)}) in the <strong>municipio
+						of Monterrey</strong>, {n(metro.empty)} ({pct(metro.share)}) in the <strong>metro area</strong> and
+						{' '}{n(state.empty)} ({pct(state.share)}) in <strong>Nuevo León state</strong>.
+					</p>
+					<details>
+						<summary>How to read this map and its limits</summary>
+						<p>An urban tract (AGEB) groups city blocks. Census boundaries can cross neighborhood lines. A municipio is a municipality and may include rural areas.</p>
+						<p>
+							INEGI counted finished private houses and apartments fit to live in that had no usual residents
+							during the March 2–27, 2020 census. Homes for temporary use and business premises were excluded
+							from the empty count. The 2025 intercensal survey covered occupied homes. This map describes March 2020.
+						</p>
+						<p>Lighter areas had a greater percentage of empty homes. A large area may have very few homes. Choose a tract to read the counts.</p>
+						<p>
+							Stripes mark the {tracts.not_published} tracts where INEGI withheld at least one count needed
+							to calculate a percentage. Another {tracts.no_homes} tracts had no private homes.
+						</p>
+					</details>
+				</>
+			)}
+			<h2 id="datos">{es ? '¿Por qué difieren los totales?' : 'Why do the totals differ?'}</h2>
+			<p>
+				{es
+					? `La diferencia de ${n(metro.empty - tracts.empty_published)} viviendas deshabitadas incluye las zonas rurales y las cifras que el INEGI reserva por AGEB.`
+					: `The difference of ${n(metro.empty - tracts.empty_published)} empty homes includes rural areas and counts that INEGI withheld at tract level.`}
+			</p>
+			<dl>
+				{downloads.map((file) => (
+					<div id={file.id === 'ageb' ? 'ageb' : undefined}>
+						<dt><a href={file.url} download={file.name}>{file.label} (CSV)</a></dt>
+						<dd>{file.summary}</dd>
+					</div>
+				))}
+			</dl>
+			<p class="note">
+				{es
+					? 'Ambos archivos incluyen la clave del INEGI, el municipio, el total de viviendas particulares y la cantidad y porcentaje de deshabitadas. El de AGEB incluye habitantes. Una celda vacía indica una cifra reservada o un porcentaje que no se puede calcular.'
+					: 'Both files have Spanish headings for the INEGI code, municipio, private homes, empty homes and percentage empty. Urban tracts also include population. A blank means a withheld count or an undefined percentage.'}
+			</p>
+			<h2>{es ? 'Cómo se hizo' : 'How the numbers were checked'}</h2>
+			{es ? (
+				<>
+					<p>
+						El cálculo del porcentaje divide las viviendas deshabitadas entre <strong>todas las viviendas
+						particulares</strong>. El total incluye las habitadas, las deshabitadas y las de uso temporal.
+						La columna <code>TVIVPAR</code> deja fuera las viviendas habitadas donde no se consiguió una
+						entrevista. Para recuperar el total del INEGI se suman esas viviendas, {n(metro.without_interview)}
+						en la zona metropolitana y {n(state.without_interview)} en el estado.
+					</p>
+					<p>
+						Los {metro.municipios} municipios corresponden a la delimitación de 2015 de SEDATU, CONAPO e INEGI,
+						que el INEGI usó al presentar el Censo 2020. <em>Metrópolis de México 2020</em> dejó fuera a
+						{' '}{leftOutA} e {leftOutB}. En esos {later.municipios} municipios eran {n(later.empty)} de
+						{' '}{n(later.homes)} viviendas particulares ({pct(later.share)}).
+					</p>
+					<details>
+						<summary>Qué comprueba el programa</summary>
+						<p>Usa los totales del INEGI por AGEB. Sumar manzanas perdería cifras reservadas.</p>
+						<ul>
+							<li>El estado y cada municipio coinciden con el ITER. También se comprueba el total estatal de {n(state.homes)} viviendas particulares con la presentación del INEGI.</li>
+							<li>En cada AGEB con cifras completas, las viviendas habitadas con entrevista, deshabitadas y de uso temporal suman el valor de <code>TVIVPAR</code>.</li>
+							<li>En localidades con todas las cifras publicadas, la suma de las deshabitadas de las AGEB coincide con el total local.</li>
+							<li>Cada AGEB tiene un polígono en el Marco Geoestadístico 2020 y cada polígono tiene su registro.</li>
+						</ul>
+					</details>
+				</>
+			) : (
+				<>
+					<p>
+						The percentage divides empty homes by <strong>all private homes</strong>, including occupied,
+						empty and temporary-use homes. The <code>TVIVPAR</code> column leaves out occupied homes where
+						the census could not obtain an interview. Adding them back includes {n(metro.without_interview)}
+						homes in the metro area and {n(state.without_interview)} in the state.
+					</p>
+					<p>
+						The {metro.municipios} municipios follow the 2015 boundary set by SEDATU, CONAPO and INEGI,
+						used for INEGI’s 2020 census results. <em>Metrópolis de México 2020</em> later excluded
+						{' '}{leftOutA} and {leftOutB}. Across those {later.municipios} municipios, {n(later.empty)} of
+						{' '}{n(later.homes)} private homes were empty ({pct(later.share)}).
+					</p>
+					<details>
+						<summary>What the program checks</summary>
+						<p>It uses INEGI’s tract totals. Adding blocks would miss withheld counts.</p>
+						<ul>
+							<li>Every municipio and the state match the ITER file. The state total of {n(state.homes)} private homes also matches INEGI’s presentation.</li>
+							<li>Where all fields are public, interviewed occupied homes, empty homes and temporary-use homes add up to <code>TVIVPAR</code>.</li>
+							<li>Where no empty counts are withheld, tracts add up to the locality total.</li>
+							<li>Every census tract has a matching shape in the 2020 geographic framework and vice versa.</li>
+						</ul>
+					</details>
+				</>
+			)}
+			<h2>{es ? 'Fuentes' : 'Sources'}</h2>
+			<p class="note">
+				INEGI, <a href={source} lang="es">Censo de Población y Vivienda 2020</a> ·{' '}
+				<a href="https://www.inegi.org.mx/contenidos/programas/ccpv/2020/datosabiertos/ageb_manzana/ageb_mza_urbana_19_cpv2020_csv.zip">
+					{es ? 'AGEB y manzana urbana de Nuevo León' : 'Nuevo León urban tracts and blocks'} (ZIP, 12 MB)
+				</a> ·{' '}
+				<a href="https://www.inegi.org.mx/contenidos/programas/ccpv/2020/datosabiertos/iter/iter_00_cpv2020_csv.zip">ITER (ZIP, 37 MB)</a> ·{' '}
+				<a href="https://www.inegi.org.mx/contenidos/programas/ccpv/2020/doc/cpv2020_pres_res_nl.pdf">
+					{es ? 'Resultados de Nuevo León' : 'Nuevo León results'} (PDF, 5 MB)
+				</a> · <span lang="es">Marco Geoestadístico 2020</span>.
+				{es ? ' Cifras comprobadas el 27 de noviembre de 2026. ' : ' Figures checked November 27, 2026. '}
+				<a href="https://github.com/martinme-dev/martinme.dev/tree/main/scripts/cartogram">{es ? 'Código en GitHub' : 'Source code on GitHub'}</a>.
+			</p>
+			<p class="note">
+				{es ? 'Para citar' : 'Suggested citation'} · <em>martinme.dev, INEGI, <span lang="es">Censo de Población y Vivienda 2020</span>.</em>
+			</p>
+			<p class="corrections">
+				{es ? '¿Encontraste un error o tienes una pregunta?' : 'Spotted an error or have a question?'}{' '}
+				<a href={`mailto:${contact}?subject=${encodeURIComponent(subject)}`}>{contact}</a>
+			</p>
+		</div>
+	</article>
+</Page>
+
+<style>
+	article { --soft: var(--secondary); max-width: 47rem; margin-inline: auto; }
+	header { container-type: inline-size; margin-bottom: 1.2em; }
+	.edition, nav { display: flex; align-items: center; flex-wrap: wrap; gap: 0 1.4em; font-size: 0.9em; }
+	.edition { justify-content: space-between; color: var(--secondary); margin: 0; }
+	header a, dt a, summary { display: inline-flex; align-items: center; min-height: 44px; }
+	h1 { font-size: clamp(1.85rem, 4.2vw, 3.1rem); margin: 0.25em 0 0.45em; line-height: 1.06; text-wrap: pretty; }
+	.fact { font-size: 1.22em; line-height: 1.33; margin: 0 0 0.5em; font-variant-numeric: lining-nums; text-wrap: pretty; }
+	.fact strong, .fact span { color: var(--honey); white-space: nowrap; }
+	.fact strong { font-weight: 550; }
+	.limit { margin: 0; font-size: 0.94em; color: var(--secondary); line-height: 1.45; text-wrap: pretty; }
+	nav { margin-top: 0.4rem; }
+	.prose { max-width: 34em; }
+	.prose h2 { font-weight: 500; }
+	.prose details { border-block: 1px solid var(--line); }
+	.prose details p, .prose li, .prose .note { font-size: 0.9em; }
+	.prose summary { display: list-item; line-height: 1.4; padding-block: 0.7em; cursor: pointer; color: var(--accent); }
+	.prose .note, dd { color: var(--secondary); }
+	dl { margin: 0 0 1.35em; }
+	dl div { display: grid; gap: 0 1.25em; grid-template-columns: minmax(10em, 35%) 1fr; border-top: 1px solid var(--line); padding: 0.7em 0; }
+	dl div:last-child { border-bottom: 1px solid var(--line); }
+	dt { font-weight: 600; }
+	dd { margin: 0.42em 0 0; font-size: 0.9em; line-height: 1.4; }
+	.corrections { padding-top: 1.5em; border-top: 1px solid var(--line); }
+	@container (max-width: 17rem) {
+		h1 { font-size: 1.28em; }
+		.fact { font-size: 1.06em; }
+	}
+	@media (max-width: 38rem) {
+		header { margin-bottom: 0.6em; }
+		.edition, nav { gap: 0 0.8em; }
+		dl div { display: block; }
+		dd { margin-top: 0; }
+	}
+</style>

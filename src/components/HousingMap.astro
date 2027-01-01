@@ -1,0 +1,405 @@
+---
+import { language, monterrey } from '../navigation';
+import { count } from '../empty-homes';
+import summary from '../assets/monterrey/empty-homes.json';
+
+interface Props { imageAlt: string }
+const { imageAlt } = Astro.props;
+const lang = language(Astro.url.pathname);
+const es = lang === 'es';
+const n = count(summary.tracts.count);
+const description = es
+	? `Porcentaje de viviendas deshabitadas en ${n} AGEB urbanas de la zona metropolitana de Monterrey.`
+	: `Share of homes uninhabited in ${n} urban census tracts in metro Monterrey.`;
+---
+
+<section id="mapa" aria-label={description}>
+	<fieldset id="places" disabled>
+		<legend class="sr-only">{es ? 'Explorar el mapa por área' : 'Explore the map by area'}</legend>
+		<label>
+			Municipio
+			<select id="municipio" autocomplete="off">
+				<option value="">{es ? 'Todos' : 'All'}</option>
+				{summary.municipios.toSorted((a, b) => a.name.localeCompare(b.name, 'es')).map((m) =>
+					<option value={m.id}>{m.name}</option>
+				)}
+			</select>
+		</label>
+		<label>
+			{es ? 'AGEB urbana' : 'Urban tract'}
+			<select id="tract" autocomplete="off" disabled>
+				<option value="">{es ? 'Todas' : 'All'}</option>
+			</select>
+		</label>
+	</fieldset>
+	<div id="tract-answer" hidden>
+		<div role="status" aria-atomic="true">
+			<strong id="tract-name"></strong>
+			<div id="tract-values"></div>
+		</div>
+		<a id="tract-link" href={monterrey[lang]}>{es ? 'Ver en el cartograma' : 'See on the cartogram'}</a>
+		<button id="copy-tract" type="button" aria-live="polite">{es ? 'Copiar enlace' : 'Copy link'}</button>
+	</div>
+	<div class="map" id="map">
+		<div class="loading" id="loading" role="status">{es ? 'Cargando el mapa…' : 'Loading the map…'}</div>
+		<noscript>
+			<img src="/monterrey/casas-deshabitadas.png" width="1200" height="630" alt={imageAlt} />
+			<p class="map-hint">
+				{es
+					? 'Esta imagen muestra el centro. Más claro indica mayor porcentaje y las rayas indican una cifra reservada. El mapa interactivo requiere JavaScript. La tabla se puede leer a continuación.'
+					: 'This image shows the central area. Lighter means a higher share. Stripes mark withheld data. The interactive map needs JavaScript. The full table follows.'}
+			</p>
+		</noscript>
+		<svg id="map-svg" hidden tabindex="0" role="img" aria-describedby="map-hint" aria-label={description}>
+			<defs>
+				<pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+					<rect width="5" height="5" fill="#1a2030"></rect>
+					<line x1="0" y1="0" x2="0" y2="5" stroke="rgba(255,255,255,0.45)" stroke-width="2"></line>
+				</pattern>
+			</defs>
+			<g class="zoom-layer"></g>
+			<g class="labels"></g>
+		</svg>
+		<div class="zoom-controls" id="zoom-controls" role="group" aria-label={es ? 'Acercar el mapa' : 'Map zoom'} hidden>
+			<button id="zoom-in" type="button" aria-label={es ? 'Acercar' : 'Zoom in'}>+</button>
+			<button id="zoom-out" type="button" aria-label={es ? 'Alejar' : 'Zoom out'}>−</button>
+			<button id="zoom-reset" type="button" aria-label={es ? 'Ver todo el mapa' : 'Reset map'}>⟲</button>
+		</div>
+		<div class="pan-controls" id="pan-controls" role="group" aria-label={es ? 'Mover el mapa' : 'Pan map'} hidden>
+			<button data-pan="0,1" type="button" aria-label={es ? 'Mover hacia arriba' : 'Pan up'}>↑</button>
+			<button data-pan="1,0" type="button" aria-label={es ? 'Mover a la izquierda' : 'Pan left'}>←</button>
+			<button data-pan="-1,0" type="button" aria-label={es ? 'Mover a la derecha' : 'Pan right'}>→</button>
+			<button data-pan="0,-1" type="button" aria-label={es ? 'Mover hacia abajo' : 'Pan down'}>↓</button>
+		</div>
+	</div>
+	<p class="map-hint" id="map-hint" hidden>
+		<span class="for-mouse">{es
+			? 'Elige un municipio y una AGEB arriba o pulsa una zona del mapa. Usa +, − y las flechas para moverte. El 0 muestra todo el mapa.'
+			: 'Choose a municipio and tract above or click the map. Use +, − and arrow keys to move around. Press 0 to reset.'}</span>
+		<span class="for-touch">{es
+			? 'Toca una zona o elígela arriba. Acerca y mueve el mapa con dos dedos o con los botones.'
+			: 'Tap an area or choose it above. Pinch or use the buttons to move and zoom.'}</span>
+	</p>
+	<div id="legend" class="legend"></div>
+	<p class="credit">
+		{es ? 'Mapa de ' : 'Map by '}<a href="/about/">Martin Morales</a>
+		{es ? ' con datos abiertos del INEGI. Sitio no oficial.' : ' with INEGI open data. Independent site.'}
+	</p>
+</section>
+<div class="tooltip" id="tooltip" aria-hidden="true"></div>
+
+<script>
+	import '../maps/housing';
+</script>
+
+<style>
+	#places {
+		display: grid;
+		grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+		gap: 0.7rem;
+		margin: 0 0 0.9rem;
+		padding: 0;
+		border: 0;
+		min-width: 0;
+	}
+	#places[hidden] { display: none; }
+	label {
+		color: var(--secondary);
+		font: 0.77rem/1.4 var(--mono);
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		min-width: 0;
+	}
+	select {
+		display: block;
+		width: 100%;
+		margin-top: 0.3rem;
+		min-height: 44px;
+		text-overflow: ellipsis;
+		border-radius: 0.25rem;
+		padding-inline: 0.45em;
+		color: var(--paper);
+		border: 1px solid #526783;
+		background: #111a29;
+		font: 500 1rem/1.25 'MMe Serif', Georgia, serif;
+	}
+	select:disabled { color: var(--secondary); }
+	#tract-answer {
+		margin: 0.5em 0;
+		text-align: center;
+		text-wrap: balance;
+		font-size: 0.93em;
+	}
+	#tract-answer strong { color: var(--honey); }
+	#copy-tract, #tract-answer a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		font-size: 0.93em;
+	}
+	#copy-tract {
+		color: var(--accent);
+		font-family: inherit;
+		text-decoration: underline;
+		text-underline-offset: 0.18em;
+		margin-left: 0.8em;
+		background: none;
+		padding: 0;
+		border: none;
+		cursor: pointer;
+	}
+	.map :global(.chosen) {
+		stroke: var(--paper);
+		stroke-width: 2.5px;
+		fill: none;
+		vector-effect: non-scaling-stroke;
+		pointer-events: none;
+	}
+	.map :global(.chosen.shadow) {
+		stroke-width: 5px;
+		stroke: var(--night);
+	}
+	@media (max-width: 22rem) {
+		#places { grid-template-columns: minmax(0, 1fr); }
+	}
+	.map {
+		position: relative;
+		width: 100%;
+		overflow: hidden;
+	}
+	@media (scripting: enabled) {
+		/* Hold the map's place while it loads, so the page does not jump. */
+		.map:not(.failed) {
+			aspect-ratio: 1000 / 996;
+		}
+	}
+	@media (scripting: none) {
+		.loading, #places {
+			display: none;
+		}
+	}
+	@media (max-width: 520px) {
+		.map {
+			width: calc(100% + 1.7rem);
+			margin-inline: -0.85rem;
+		}
+	}
+	.map svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		touch-action: pan-x pan-y; /* one finger scrolls the page; two fingers zoom the map */
+		cursor: grab;
+	}
+	.map svg[hidden] {
+		display: none;
+	}
+	.map svg:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
+	}
+	.map img {
+		display: block;
+		width: 100%;
+		border-radius: 0;
+	}
+	.map :global(.tract) {
+		stroke: #0e1322;
+		stroke-width: 0.4px;
+		vector-effect: non-scaling-stroke;
+	}
+	.map :global(.borders) {
+		fill: none;
+		stroke: var(--secondary);
+		stroke-width: 1px;
+		vector-effect: non-scaling-stroke;
+		pointer-events: none;
+	}
+	.map :global(.hover) {
+		fill: none;
+		stroke: #ffffff;
+		stroke-width: 1.5px;
+		vector-effect: non-scaling-stroke;
+		pointer-events: none;
+	}
+	.map :global(.label) {
+		fill: rgba(255, 255, 255, 0.85);
+		stroke: rgba(5, 10, 25, 0.85);
+		paint-order: stroke;
+		text-anchor: middle;
+		pointer-events: none;
+	}
+	.zoom-controls {
+		position: absolute;
+		top: 8px;
+		right: 8px;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.pan-controls {
+		position: absolute;
+		right: 8px;
+		bottom: 8px;
+		display: grid;
+		grid-template-areas: '. up .' 'left down right';
+		grid-template-columns: repeat(3, auto);
+		gap: 4px;
+	}
+	.pan-controls button:nth-child(1) {
+		grid-area: up;
+	}
+	.pan-controls button:nth-child(2) {
+		grid-area: left;
+	}
+	.pan-controls button:nth-child(3) {
+		grid-area: right;
+	}
+	.pan-controls button:nth-child(4) {
+		grid-area: down;
+	}
+	.zoom-controls[hidden],
+	.pan-controls[hidden] {
+		display: none;
+	}
+	.zoom-controls button,
+	.pan-controls button {
+		width: 36px;
+		height: 36px;
+		background: rgba(5, 10, 25, 0.85);
+		border: 1px solid rgba(255, 255, 255, 0.2);
+		color: rgba(255, 255, 255, 0.85);
+		font-size: 16px;
+		line-height: 1;
+		cursor: pointer;
+	}
+	.zoom-controls button:hover,
+	.pan-controls button:hover {
+		color: var(--accent);
+		border-color: var(--accent);
+	}
+	.map-hint,
+	.credit {
+		text-align: center;
+		font-size: 0.8em;
+		color: var(--soft);
+		margin: 0.4em 0 0;
+	}
+	.credit {
+		max-width: 38em;
+		margin: 0.9em auto 0;
+	}
+	.for-touch {
+		display: none;
+	}
+	@media (pointer: coarse) {
+		.zoom-controls button, .pan-controls button { width: 44px; height: 44px; }
+	}
+	@media (hover: none) {
+		.for-mouse {
+			display: none;
+		}
+		.for-touch {
+			display: inline;
+		}
+	}
+	.loading {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		padding: 1em;
+		text-align: center;
+		color: var(--soft);
+		font-style: italic;
+	}
+	.loading[hidden] {
+		display: none;
+	}
+	.map.failed .loading {
+		position: static;
+		padding: 2em 1em;
+	}
+	.legend {
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		gap: 0.6em;
+		margin: 0.75em auto 0;
+		padding: 0.6em min(1.2em, 3%);
+		background: rgba(255, 255, 255, 0.03);
+		border: 1px solid rgba(255, 255, 255, 0.06);
+		border-radius: 6px;
+		flex-wrap: wrap;
+		font-size: 0.8em;
+		color: var(--soft);
+		width: fit-content;
+		max-width: 100%;
+	}
+	.legend:empty {
+		display: none;
+	}
+	.legend :global(.legend-item) {
+		display: flex;
+		align-items: center;
+		gap: 0.3em;
+	}
+	.legend :global(.legend-scale) {
+		gap: 0.6em;
+		max-width: 100%;
+		min-width: 0;
+		white-space: nowrap;
+	}
+	.legend :global(.legend-bar) {
+		position: relative;
+		width: 12em;
+		height: 10px;
+		border-radius: 2px;
+		border: 1px solid rgba(255, 255, 255, 0.1);
+	}
+	.legend :global(.legend-marker) {
+		position: absolute;
+		top: -4px;
+		bottom: -4px;
+		width: 2px;
+		margin-left: -1px;
+		background: #ffffff;
+	}
+	.legend :global(.legend-swatch) {
+		width: 14px;
+		height: 14px;
+		border-radius: 2px;
+		border: 1px solid rgba(255, 255, 255, 0.25);
+	}
+	.tooltip {
+		position: fixed;
+		background: rgba(5, 10, 25, 0.96);
+		border: 1px solid rgba(255, 255, 255, 0.15);
+		border-radius: 4px;
+		padding: 0.5em 0.75em;
+		font-size: 0.8em;
+		color: #f0f0f0;
+		pointer-events: none;
+		opacity: 0;
+		transition: opacity 0.15s ease;
+		z-index: 200;
+		box-sizing: border-box;
+		width: max-content;
+		max-width: min(21em, calc(100vw - 1.5rem));
+		-webkit-backdrop-filter: blur(8px);
+		backdrop-filter: blur(8px);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.tooltip {
+			transition: none;
+		}
+	}
+	.tooltip :global(.tt-name) {
+		font-weight: 600;
+		margin-bottom: 0.2em;
+	}
+	.tooltip :global(.tt-value) {
+		color: rgba(255, 255, 255, 0.75);
+		font-size: 0.9em;
+	}
+</style>

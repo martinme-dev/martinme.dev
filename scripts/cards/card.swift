@@ -1,7 +1,5 @@
-// Draws the link-preview images of /listas-sat/ and /licitaciones/: public/listas-sat.png and
-// public/licitaciones.png, 1200×630, the size BaseHead.astro declares. Each one carries the page's
-// title, its address and «sitio no oficial», in the site's own font, and no number, so a refresh
-// of the data never makes an image wrong. Redraw them only when a title changes:
+// Draw the 1200×630 link previews declared in BaseHead.astro. Use the site's own
+// font and avoid counts that may change. Redraw only when the titles change.
 //
 //   swiftc -O scripts/cards/card.swift -o "$TMPDIR/card" && "$TMPDIR/card" .
 //
@@ -21,9 +19,17 @@ struct Card {
 	let title: [String] // one string per line
 	let notes: [[String]] // one list per line; its parts are joined by an accent dot, as on the page
 	let address: String
+	var notice: String? = "sitio no oficial"
 }
 
 let cards = [
+	Card(
+		file: "public/martinme.png",
+		title: ["Martin M. E."],
+		notes: [["Data engineer", "Monterrey, Mexico"]],
+		address: "martinme.dev",
+		notice: nil
+	),
 	Card(
 		file: "public/listas-sat.png",
 		title: ["Revisa RFC en", "las listas del SAT"],
@@ -92,9 +98,9 @@ for card in cards {
 		CTLineDraw(line, context)
 	}
 
-	var y = 196.0
+	var y = card.title.count == 1 ? 285.0 : 196.0
 	for text in card.title {
-		draw(line([(text, white)], font(96, weight: 650), tracking: -0.025), baseline: y)
+		draw(line([(text, white)], font(card.title.count == 1 ? 126 : 96, weight: 650), tracking: -0.025), baseline: y)
 		y += 104
 	}
 	y += 2
@@ -109,7 +115,11 @@ for card in cards {
 	}
 	// «sitio no oficial» stands beside the address, as bright as the title: nobody should take a
 	// card that names the SAT for the SAT's own.
-	draw(line([(card.address, accent), ("  ·  ", accent), ("sitio no oficial", white)], font(38, weight: 600)), baseline: height - 76)
+	var signature = [(card.address, accent)]
+	if let notice = card.notice {
+		signature += [("  ·  ", accent), (notice, white)]
+	}
+	draw(line(signature, font(38, weight: 600)), baseline: height - 76)
 
 	let target = root.appendingPathComponent(card.file)
 	let image = CGImageDestinationCreateWithURL(target as CFURL, "public.png" as CFString, 1, nil)!

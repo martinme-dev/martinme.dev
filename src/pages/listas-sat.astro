@@ -1,14 +1,13 @@
 ---
-import BaseHead from '../components/BaseHead.astro';
-import Footer from '../components/Footer.astro';
-import Header from '../components/Header.astro';
+import Page from '../layouts/Page.astro';
 import data from '../data/sat-listas.json';
 import { DOF_PAGE, LISTS, MAX, SAT_PAGE, SETTLED_AFTER, listDate, numbers69B, perHundred, type Index } from '../sat-listas';
 
 // The notes are built from the head of src/data/sat-listas.json, which scripts/sat-listas/build.py
-// writes from the SAT's open data and the DOF. The check runs in the visitor's browser: the script at
-// the bottom fetches the same file and looks up the RFC pasted, so they never leave the browser.
+// writes from the SAT's open data and DOF notices. The check runs in the visitor's browser: the script at the
+// bottom fetches the same file and looks up the RFC pasted, so they never leave the browser.
 const lists = data.lists;
+const keys = new Intl.ListFormat('es-MX').format(lists.map((list) => list.key));
 const fmt = (n: number) => n.toLocaleString('en-US');
 const of69B = lists.find((list) => list.key === '69-B')!;
 // «12,217 definitivos, 1,664 con sentencia favorable, 814 presuntos y 340 desvirtuados»
@@ -49,7 +48,7 @@ const peak = n69.years.reduce((best, year) => (year.total > best.total ? year : 
 const labeled = new Set([peak?.year, n69.last]);
 const unfinished = (year: number) => (n69.partial && year === n69.last ? ' (incompleto)' : '');
 
-const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 69, 69-B (EFOS), 69-B Bis y 49 Bis del SAT, con su situación y la fecha de cada lista. Gratis y sin registro: la revisión corre en tu navegador. Sitio no oficial.`;
+const description = `Revisa hasta ${fmt(MAX)} RFC en las listas ${keys} del SAT. Consulta las fechas y la situación de cada registro. La revisión se hace en tu navegador, sin registro. Sitio no oficial.`;
 
 // What a link preview (WhatsApp, X, Facebook) and a search engine read about the page. The image is
 // public/listas-sat.png, drawn from scripts/cards/: the title and «sitio no oficial», and no number,
@@ -57,7 +56,7 @@ const description = `Pega hasta ${fmt(MAX)} RFC y ve si aparecen en las listas 6
 // reads that one as a software app, which must carry an offer with a price and a rating or a review.
 const name = 'Revisa RFC en las listas del SAT';
 const imageUrl = new URL('/listas-sat.png', Astro.site);
-const imageAlt = `${name}: 69, 69-B, 69-B Bis y 49 Bis. Datos del SAT y del DOF. Sitio no oficial.`;
+const imageAlt = `${name}. ${keys}. Datos del SAT y del DOF. Sitio no oficial.`;
 const about = {
 	'@context': 'https://schema.org',
 	'@type': 'WebPage',
@@ -71,948 +70,982 @@ const about = {
 };
 ---
 
-<!doctype html>
-<html lang="es">
-	<head>
-		<BaseHead
-			title="Revisa RFC en las listas del SAT: 69-B (EFOS), 49 Bis, 69 y 69-B Bis"
-			description={description}
-			keywords="lista negra SAT, 69-B, EFOS, validar RFC proveedores, lista 69 SAT, 69-B Bis, 49 Bis, lista 49 Bis SAT, CFDI falsos, facturas falsas, contribuyentes publicados SAT"
-			image={imageUrl}
-			imageAlt={imageAlt}
-			locale="es_MX"
-		/>
+<style is:global>
+	.listas {
+		--soft: var(--secondary);
+		max-width: 44em;
+		margin: 0 auto;
+	}
+	.listas .hero .role {
+		font-family: var(--mono);
+		font-size: 0.7em;
+		letter-spacing: 0.04em;
+		color: var(--soft);
+		margin: 1em 0 0;
+	}
+	.listas .intro {
+		font-size: 0.96em;
+		line-height: 1.48;
+		color: #e1e6ee;
+		margin: 0.8em 0 0;
+	}
+	.listas .editions {
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: 1.5rem;
+		row-gap: 0.2rem;
+		margin: 0.8em 0 0;
+		padding-block: 0.65rem;
+		border-block: 1px solid var(--line);
+		color: var(--secondary);
+		font-size: max(0.8em, 0.9rem);
+		font-variant-numeric: tabular-nums;
+	}
+	.listas .editions div { display: flex; flex-wrap: wrap; gap: 0 0.55rem; overflow-wrap: normal; }
+	.listas .editions dt { font-weight: 600; color: var(--paper); }
+	.listas .editions dd { margin: 0; }
+	@media (max-width: 46rem) {
+		.listas .editions { display: grid; }
+		.listas .editions dt { min-width: 5em; }
+	}
+	.listas .intro a,
+	.listas .notes a,
+	.listas .res a {
+		color: var(--accent);
+	}
+	.listas .stale {
+		margin: 1em 0 0;
+		border-left: 2px solid var(--accent);
+		padding-left: 0.8em;
+		font-size: 0.88em;
+		color: var(--accent-light);
+	}
+	.listas .stale[hidden] {
+		display: none;
+	}
+
+	.listas .form {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.48em;
+		margin-top: 0.9em;
+		color-scheme: dark;
+	}
+	.listas .form[hidden] {
+		display: none;
+	}
+	.listas .form label {
+		font-family: var(--mono);
+		font-size: 0.68em;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		color: var(--soft);
+		margin-top: 0.4em;
+	}
+	.listas .form textarea {
+		font-family: var(--mono);
+		font-size: max(0.92em, 1rem);
+		line-height: 1.5;
+		width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
+		padding: 0.7em 0.8em;
+		color: #ffffff;
+		background: rgba(3, 6, 15, 0.92);
+		border: 1px solid rgba(160, 185, 230, 0.5);
+		border-radius: 0.3rem;
+		resize: vertical;
+	}
+	.listas .form textarea::placeholder {
+		font-family: inherit;
+		color: var(--soft);
+		opacity: 1;
+	}
+	.listas .form input[type='file'] {
+		max-width: 100%;
+		font: inherit;
+		font-size: 0.82em;
+		color: rgba(255, 255, 255, 0.85);
+	}
+	.listas .form input::file-selector-button {
+		background: #111a29;
+		color: var(--paper);
+		font: inherit;
+		border: 1px solid #50607a;
+		border-radius: 0.3rem;
+		min-height: 44px;
+		padding: 0.4em 0.7em;
+		cursor: pointer;
+	}
+	.listas .form textarea:focus-visible,
+	.listas .form input:focus-visible,
+	.listas .form button:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+	.listas .form button {
+		justify-self: start;
+		font: inherit;
+		font-size: 0.95em;
+		font-weight: 600;
+		padding: 0.6em 1.6em;
+		margin-top: 0.4em;
+		color: #0b0f19;
+		background: var(--accent);
+		border: 0;
+		border-radius: 0.3rem;
+		cursor: pointer;
+	}
+	.listas .actions { display: flex; gap: 0.75em; flex-wrap: wrap; }
+	.listas .form #borrar {
+		color: var(--accent);
+		background: transparent;
+		font-weight: 500;
+		padding-inline: 0.45rem;
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+	.listas .hint,
+	.listas .legend {
+		font-size: max(0.8em, 0.9rem);
+		line-height: 1.45;
+		color: var(--soft);
+		margin: 0;
+	}
+	.listas .legend[hidden] {
+		display: none;
+	}
+
+	.listas .count {
+		font-family: var(--mono);
+		font-size: 0.72em;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: #ffffff;
+		margin: 2em 0 0.5em;
+	}
+	.listas .count:empty {
+		margin: 0;
+	}
+	.listas .list {
+		list-style: none;
+		margin: 1em 0 0;
+		padding: 0;
+		border-top: 1px solid rgba(255, 255, 255, 0.12);
+	}
+	.listas .list:empty {
+		display: none;
+	}
+	.listas .res {
+		padding: 1em 0 1.1em;
+		border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+	}
+	.listas .res p {
+		margin: 0;
+	}
+	.listas .res .rfc {
+		font-family: var(--mono);
+		font-size: 1em;
+		font-weight: 600;
+		letter-spacing: 0.04em;
+		color: #ffffff;
+	}
+	.listas .res .badge {
+		display: inline-block;
+		margin-left: 0.9em;
+		padding: 0.1em 0.5em;
+		font-size: 0.62em;
+		font-weight: 400;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		vertical-align: 0.15em;
+		border: 1px solid rgba(255, 255, 255, 0.35);
+		border-radius: 4px;
+		color: rgba(255, 255, 255, 0.75);
+	}
+	.listas .res.against .badge {
+		border-color: var(--accent);
+		color: var(--accent);
+	}
+	.listas .res .badge.change {
+		border-color: var(--accent);
+		color: #0b0f19;
+		background: var(--accent);
+		margin-left: 0.5em;
+	}
+	.listas .res.clear .badge {
+		border-color: transparent;
+		padding-left: 0;
+		color: var(--soft);
+	}
+	.listas .res .entry {
+		margin-top: 0.8em;
+		padding-left: 0.9em;
+		border-left: 2px solid var(--accent);
+	}
+	.listas .res .entry.favor {
+		border-left-color: rgba(255, 255, 255, 0.3);
+	}
+	.listas .res .when {
+		font-family: var(--mono);
+		font-size: 0.68em;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--accent);
+	}
+	.listas .res .entry.favor .when {
+		color: rgba(255, 255, 255, 0.75);
+	}
+	.listas .res .when span + span::before {
+		content: '·';
+		content: '·' / '';
+		color: rgba(255, 255, 255, 0.4);
+		margin: 0 0.6em;
+	}
+	.listas .res .who {
+		font-size: 0.82em;
+		line-height: 1.4;
+		color: rgba(255, 255, 255, 0.85);
+		margin-top: 0.35em;
+	}
+	.listas .res .stage {
+		font-size: 0.76em;
+		line-height: 1.45;
+		color: rgba(255, 255, 255, 0.75);
+		margin-top: 0.3em;
+	}
+	.listas .res .foot {
+		font-family: var(--mono);
+		font-size: 0.62em;
+		letter-spacing: 0.04em;
+		color: var(--soft);
+		margin-top: 0.5em;
+	}
+	.listas .res .foot a {
+		display: inline-block;
+		padding: 0.5em 0;
+		margin-left: 0.8em;
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+
+	.listas .export {
+		display: grid;
+		gap: 0.5em;
+		margin-top: 1.2em;
+	}
+	.listas .export[hidden] {
+		display: none;
+	}
+	.listas .export button {
+		justify-self: start;
+		font: inherit;
+		font-size: 0.85em;
+		padding: 0.5em 1.2em;
+		color: var(--accent);
+		background: transparent;
+		border: 1px solid var(--accent);
+		border-radius: 0.3rem;
+		cursor: pointer;
+	}
+	.listas .export button:focus-visible,
+	.listas .res summary:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	.listas .res summary {
+		cursor: pointer;
+		font-size: 0.82em;
+		color: rgba(255, 255, 255, 0.85);
+	}
+	.listas .res .folded {
+		font-family: var(--mono);
+		font-size: 0.72em;
+		line-height: 1.7;
+		color: rgba(255, 255, 255, 0.75);
+		margin-top: 0.6em;
+		word-spacing: 0.4em;
+	}
+
+	.listas .chart {
+		container-type: inline-size;
+		margin: 1.4em 0 0.6em;
+	}
+	.listas .chart figcaption {
+		font-size: 0.9em;
+		color: rgba(255, 255, 255, 0.85);
+		margin-bottom: 1.2em;
+	}
+	.listas .chart-body {
+		/* Keep room for every second year even when the reader enlarges the text. */
+		min-width: calc(4.2em + var(--years) * 0.95em);
+		padding: 0.9em 1em 0.3em 0;
+	}
+	.listas .plot {
+		position: relative;
+		height: 11em;
+		margin-left: 3.2em;
+	}
+	.listas .tick {
+		position: absolute;
+		left: 0;
+		right: 0;
+		border-top: 1px solid rgba(255, 255, 255, 0.12);
+	}
+	.listas .tick span {
+		position: absolute;
+		right: calc(100% + 0.5em);
+		white-space: nowrap;
+		top: -0.7em;
+		font-family: var(--mono);
+		font-size: 0.72em;
+		font-variant-numeric: tabular-nums;
+		color: var(--soft);
+	}
+	.listas .cols,
+	.listas .years {
+		display: flex;
+		gap: 2px;
+	}
+	.listas .cols {
+		position: absolute;
+		inset: 0;
+		align-items: flex-end;
+	}
+	.listas .col {
+		flex: 1;
+		min-width: 0;
+		height: 100%;
+		display: flex;
+		flex-direction: column;
+		justify-content: flex-end;
+		align-items: center;
+	}
+	.listas .col .bar {
+		width: min(22px, 70%);
+		min-height: 1px;
+		background: var(--accent);
+		border-radius: 4px 4px 0 0;
+	}
+	.listas .col .bar.partial {
+		opacity: 0.5;
+	}
+	.listas .col .bar.zero {
+		min-height: 0;
+	}
+	.listas .col:hover .bar {
+		background: var(--accent-light);
+	}
+	.listas .col .val {
+		font-family: var(--mono);
+		font-size: 0.72em;
+		color: #ffffff;
+		margin-bottom: 0.3em;
+		white-space: nowrap;
+	}
+	.listas .years {
+		margin-left: 3.2em;
+		margin-top: 0.4em;
+	}
+	.listas .years span {
+		display: flex;
+		justify-content: center;
+		flex: 1;
+		min-width: 0;
+		white-space: nowrap;
+		text-align: center;
+		font-family: var(--mono);
+		font-size: 0.68em;
+		color: var(--soft);
+	}
+	.listas .table summary {
+		cursor: pointer;
+		color: var(--accent);
+	}
+	.listas .table summary:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	.listas .scroll {
+		position: relative;
+		overflow-x: auto;
+	}
+	.listas .table table {
+		width: 100%;
+		overflow-wrap: normal;
+		margin-top: 0.8em;
+		border-collapse: collapse;
+		font-size: 0.9em;
+		font-variant-numeric: tabular-nums;
+	}
+	.listas .table th,
+	.listas .table td {
+		padding: 0.3em 0.4em;
+		text-align: right;
+		border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+	}
+	.listas .table thead th {
+		font-weight: 400;
+		color: var(--soft);
+		vertical-align: bottom;
+	}
+	.listas .table th:first-child {
+		text-align: left;
+	}
+	.listas .fine {
+		font-size: 0.9em;
+		color: var(--soft);
+	}
+
+	.listas .notes {
+		margin-top: 3em;
+		font-size: 0.82em;
+		line-height: 1.55;
+		color: rgba(255, 255, 255, 0.78);
+	}
+	.listas .notes h2 {
+		font-family: var(--mono);
+		font-size: 0.82em;
+		font-weight: 400;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		color: var(--soft);
+		padding-bottom: 0.8em;
+		margin: 2em 0 1.2em;
+		border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+	}
+	.listas .notes p {
+		margin: 0 0 0.9em;
+	}
+	.listas .notes strong {
+		color: #ffffff;
+		font-weight: 600;
+	}
+
+	@container (max-width: 32em) {
+		.listas .years span:nth-child(even) {
+			visibility: hidden;
+		}
+	}
+</style>
+
+<Page
+	title="Revisa RFC en las listas del SAT: 69-B (EFOS), 49 Bis, 69 y 69-B Bis"
+	description={description}
+	keywords="lista negra SAT, 69-B, EFOS, validar RFC proveedores, lista 69 SAT, 69-B Bis, 49 Bis, contribuyentes publicados SAT"
+	image={imageUrl}
+	imageAlt={imageAlt}
+>
+	<Fragment slot="head">
 		<script type="application/ld+json" set:html={JSON.stringify(about).replace(/</g, '\\u003c')} />
-		<style is:global>
-			.listas {
-				--mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
-				--soft: rgba(255, 255, 255, 0.62);
-				max-width: 44em;
-				margin: 0 auto;
-				padding: 2.5em 0 1.5em;
-			}
-			.listas .hero h1 {
-				font-size: 2.4em;
-				font-weight: 650;
-				letter-spacing: -0.025em;
-				line-height: 1.08;
-				margin: 0;
-			}
-			.listas .hero .role {
-				font-family: var(--mono);
-				font-size: 0.7em;
-				letter-spacing: 0.04em;
-				color: var(--soft);
-				margin: 1em 0 0;
-			}
-			.listas .hero .role .sep {
-				color: var(--accent);
-				margin: 0 0.6em;
-			}
-			.listas .intro {
-				font-size: 0.85em;
-				line-height: 1.5;
-				color: rgba(255, 255, 255, 0.8);
-				margin: 1em 0 0;
-			}
-			.listas .intro a,
-			.listas .notes a,
-			.listas .res a {
-				color: var(--accent);
-			}
-			.listas .stale {
-				margin: 1.6em 0 0;
-				padding: 0.8em 1em;
-				border: 1px solid var(--accent);
-				border-radius: 10px;
-				font-size: 0.85em;
-				color: var(--accent-light);
-			}
-			.listas .stale[hidden] {
-				display: none;
-			}
-
-			.listas .form {
-				display: grid;
-				gap: 0.6em;
-				margin-top: 1.6em;
-				color-scheme: dark;
-			}
-			.listas .form[hidden] {
-				display: none;
-			}
-			.listas .form label {
-				font-family: var(--mono);
-				font-size: 0.68em;
-				letter-spacing: 0.12em;
-				text-transform: uppercase;
-				color: var(--soft);
-				margin-top: 0.4em;
-			}
-			.listas .form textarea {
-				font-family: var(--mono);
-				font-size: 0.95em;
-				line-height: 1.5;
-				width: 100%;
-				min-width: 0;
-				box-sizing: border-box;
-				padding: 0.7em 0.8em;
-				color: #ffffff;
-				background: rgba(3, 6, 15, 0.92);
-				border: 1px solid rgba(160, 185, 230, 0.5);
-				border-radius: 10px;
-				resize: vertical;
-			}
-			.listas .form textarea::placeholder {
-				font-family: inherit;
-				color: var(--soft);
-				opacity: 1;
-			}
-			.listas .form input[type='file'] {
-				font: inherit;
-				font-size: 0.82em;
-				color: rgba(255, 255, 255, 0.85);
-			}
-			.listas .form textarea:focus-visible,
-			.listas .form input:focus-visible,
-			.listas .form button:focus-visible {
-				outline: 2px solid var(--accent);
-				outline-offset: 1px;
-			}
-			.listas .form button {
-				justify-self: start;
-				font: inherit;
-				font-size: 0.95em;
-				font-weight: 600;
-				padding: 0.6em 1.6em;
-				margin-top: 0.4em;
-				color: #0b0f19;
-				background: var(--accent);
-				border: 0;
-				border-radius: 10px;
-				cursor: pointer;
-			}
-			.listas .hint,
-			.listas .legend {
-				font-size: 0.74em;
-				line-height: 1.45;
-				color: var(--soft);
-				margin: 0;
-			}
-			.listas .legend[hidden] {
-				display: none;
-			}
-
-			.listas .count {
-				font-family: var(--mono);
-				font-size: 0.72em;
-				letter-spacing: 0.08em;
-				text-transform: uppercase;
-				color: #ffffff;
-				margin: 2em 0 0.5em;
-			}
-			.listas .count:empty {
-				margin: 0;
-			}
-			.listas .list {
-				list-style: none;
-				margin: 1em 0 0;
-				padding: 0;
-				border-top: 1px solid rgba(255, 255, 255, 0.12);
-			}
-			.listas .list:empty {
-				display: none;
-			}
-			.listas .res {
-				padding: 1em 0 1.1em;
-				border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-			}
-			.listas .res p {
-				margin: 0;
-			}
-			.listas .res .rfc {
-				font-family: var(--mono);
-				font-size: 1em;
-				font-weight: 600;
-				letter-spacing: 0.04em;
-				color: #ffffff;
-			}
-			.listas .res .badge {
-				display: inline-block;
-				margin-left: 0.9em;
-				padding: 0.1em 0.5em;
-				font-size: 0.62em;
-				font-weight: 400;
-				letter-spacing: 0.06em;
-				text-transform: uppercase;
-				vertical-align: 0.15em;
-				border: 1px solid rgba(255, 255, 255, 0.35);
-				border-radius: 4px;
-				color: rgba(255, 255, 255, 0.75);
-			}
-			.listas .res.against .badge {
-				border-color: var(--accent);
-				color: var(--accent);
-			}
-			.listas .res .badge.change {
-				border-color: var(--accent);
-				color: #0b0f19;
-				background: var(--accent);
-				margin-left: 0.5em;
-			}
-			.listas .res.clear .badge {
-				border-color: transparent;
-				padding-left: 0;
-				color: var(--soft);
-			}
-			.listas .res .entry {
-				margin-top: 0.8em;
-				padding-left: 0.9em;
-				border-left: 2px solid var(--accent);
-			}
-			.listas .res .entry.favor {
-				border-left-color: rgba(255, 255, 255, 0.3);
-			}
-			.listas .res .when {
-				font-family: var(--mono);
-				font-size: 0.68em;
-				letter-spacing: 0.06em;
-				text-transform: uppercase;
-				color: var(--accent);
-			}
-			.listas .res .entry.favor .when {
-				color: rgba(255, 255, 255, 0.75);
-			}
-			.listas .res .when span + span::before {
-				content: '·';
-				content: '·' / '';
-				color: rgba(255, 255, 255, 0.4);
-				margin: 0 0.6em;
-			}
-			.listas .res .who {
-				font-size: 0.82em;
-				line-height: 1.4;
-				color: rgba(255, 255, 255, 0.85);
-				margin-top: 0.35em;
-			}
-			.listas .res .stage {
-				font-size: 0.76em;
-				line-height: 1.45;
-				color: rgba(255, 255, 255, 0.75);
-				margin-top: 0.3em;
-			}
-			.listas .res .foot {
-				font-family: var(--mono);
-				font-size: 0.62em;
-				letter-spacing: 0.04em;
-				color: var(--soft);
-				margin-top: 0.5em;
-			}
-			.listas .res .foot a {
-				display: inline-block;
-				padding: 0.5em 0;
-				margin-left: 0.8em;
-				text-decoration: underline;
-				text-underline-offset: 0.2em;
-			}
-
-			.listas .export {
-				display: grid;
-				gap: 0.5em;
-				margin-top: 1.2em;
-			}
-			.listas .export[hidden] {
-				display: none;
-			}
-			.listas .export button {
-				justify-self: start;
-				font: inherit;
-				font-size: 0.85em;
-				padding: 0.5em 1.2em;
-				color: var(--accent);
-				background: transparent;
-				border: 1px solid var(--accent);
-				border-radius: 10px;
-				cursor: pointer;
-			}
-			.listas .export button:focus-visible,
-			.listas .res summary:focus-visible {
-				outline: 2px solid var(--accent);
-				outline-offset: 2px;
-			}
-			.listas .res summary {
-				cursor: pointer;
-				font-size: 0.82em;
-				color: rgba(255, 255, 255, 0.85);
-			}
-			.listas .res .folded {
-				font-family: var(--mono);
-				font-size: 0.72em;
-				line-height: 1.7;
-				color: rgba(255, 255, 255, 0.75);
-				margin-top: 0.6em;
-				word-spacing: 0.4em;
-			}
-
-			.listas .chart {
-				margin: 1.4em 0 0.6em;
-			}
-			.listas .chart figcaption {
-				font-size: 0.9em;
-				color: rgba(255, 255, 255, 0.85);
-				margin-bottom: 1.2em;
-			}
-			.listas .plot {
-				position: relative;
-				height: 11em;
-				margin-left: 3.2em;
-			}
-			.listas .tick {
-				position: absolute;
-				left: 0;
-				right: 0;
-				border-top: 1px solid rgba(255, 255, 255, 0.12);
-			}
-			.listas .tick span {
-				position: absolute;
-				right: calc(100% + 0.5em);
-				top: -0.7em;
-				font-family: var(--mono);
-				font-size: 0.72em;
-				font-variant-numeric: tabular-nums;
-				color: var(--soft);
-			}
-			.listas .cols,
-			.listas .years {
-				display: flex;
-				gap: 2px;
-			}
-			.listas .cols {
-				position: absolute;
-				inset: 0;
-				align-items: flex-end;
-			}
-			.listas .col {
-				flex: 1;
-				min-width: 0;
-				height: 100%;
-				display: flex;
-				flex-direction: column;
-				justify-content: flex-end;
-				align-items: center;
-			}
-			.listas .col .bar {
-				width: min(22px, 70%);
-				min-height: 1px;
-				background: var(--accent);
-				border-radius: 4px 4px 0 0;
-			}
-			.listas .col .bar.partial {
-				opacity: 0.5;
-			}
-			.listas .col .bar.zero {
-				min-height: 0;
-			}
-			.listas .col:hover .bar {
-				background: var(--accent-light);
-			}
-			.listas .col .val {
-				font-family: var(--mono);
-				font-size: 0.72em;
-				color: #ffffff;
-				margin-bottom: 0.3em;
-				white-space: nowrap;
-			}
-			.listas .years {
-				margin-left: 3.2em;
-				margin-top: 0.4em;
-			}
-			.listas .years span {
-				flex: 1;
-				min-width: 0;
-				white-space: nowrap;
-				text-align: center;
-				font-family: var(--mono);
-				font-size: 0.68em;
-				color: var(--soft);
-			}
-			.listas .table summary {
-				cursor: pointer;
-				color: var(--accent);
-			}
-			.listas .table summary:focus-visible {
-				outline: 2px solid var(--accent);
-				outline-offset: 2px;
-			}
-			.listas .table .scroll {
-				overflow-x: auto;
-			}
-			.listas .table table {
-				width: 100%;
-				margin-top: 0.8em;
-				border-collapse: collapse;
-				font-size: 0.9em;
-				font-variant-numeric: tabular-nums;
-			}
-			.listas .table th,
-			.listas .table td {
-				padding: 0.3em 0.4em;
-				text-align: right;
-				border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-			}
-			.listas .table thead th {
-				font-weight: 400;
-				color: var(--soft);
-				vertical-align: bottom;
-			}
-			.listas .table th:first-child {
-				text-align: left;
-			}
-			.listas .fine {
-				font-size: 0.9em;
-				color: var(--soft);
-			}
-
-			.listas .notes {
-				margin-top: 3em;
-				font-size: 0.82em;
-				line-height: 1.55;
-				color: rgba(255, 255, 255, 0.78);
-			}
-			.listas .notes h2 {
-				font-family: var(--mono);
-				font-size: 0.82em;
-				font-weight: 400;
-				letter-spacing: 0.12em;
-				text-transform: uppercase;
-				color: var(--soft);
-				padding-bottom: 0.8em;
-				margin: 2em 0 1.2em;
-				border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-			}
-			.listas .notes p {
-				margin: 0 0 0.9em;
-			}
-			.listas .notes strong {
-				color: #ffffff;
-				font-weight: 600;
-			}
-
-			@media (max-width: 720px) {
-				.listas .hero h1 {
-					font-size: 1.8em;
-				}
-				.listas .years span:nth-child(even) {
-					visibility: hidden;
-				}
-			}
-		</style>
-	</head>
-
-	<body>
-		<div lang="en"><Header /></div>
-		<main>
-			<div class="glass-card">
-				<div class="listas">
-					<div class="hero">
-						<h1>{name}</h1>
-						<p class="role">
-							69&nbsp;(exigibles) · 69-B · 69-B&nbsp;Bis · 49&nbsp;Bis<span class="sep" aria-hidden="true">·</span>datos del SAT y del DOF<span
-								class="sep"
-								aria-hidden="true">·</span
-							>sitio no oficial
-						</p>
-						<p class="intro">
-							Pega hasta {fmt(MAX)} RFC, o sube un archivo, y ve si aparecen en cuatro listas que publica el SAT: la del
-							artículo 69 (créditos fiscales exigibles), la del 69-B (operaciones inexistentes, la de los EFOS), la del
-							69-B Bis (pérdidas fiscales) y la del 49 Bis (facturas falsas), que esta página lee aviso por aviso en el
-							Diario Oficial. La revisión se hace en tu navegador: los RFC que pegas no salen de tu computadora.
-							Hecho por <a href="/about">Martin Morales</a> con los datos abiertos del SAT y del Diario Oficial de la
-							Federación. Es gratis, no pide registro y no es un sitio oficial.
-						</p>
+	</Fragment>
+	<div class="listas">
+		<div class="hero">
+			<h1>{name}</h1>
+			<p class="role">Datos del SAT y del DOF · Sitio no oficial</p>
+			<p class="intro">
+				Revisa hasta {fmt(MAX)} RFC en tu navegador. Esta página no envía tus RFC ni tu archivo al servidor.
+				<a href="#notas">Qué cubre cada lista</a>.
+			</p>
+			<dl class="editions" aria-label="Fechas de las listas del SAT">
+				{lists.map((list) => (
+					<div>
+						<dt>{list.key}</dt>
+						<dd>{listDate(list)}</dd>
 					</div>
+				))}
+			</dl>
+		</div>
 
-					<p class="stale" id="aviso" hidden></p>
-					<noscript><p class="stale">La revisión corre en tu navegador y necesita JavaScript.</p></noscript>
+		<p class="stale" id="aviso" hidden></p>
+		<noscript><p class="stale">La revisión corre en tu navegador y necesita JavaScript.</p></noscript>
 
-					{/* No field has a name, so not even a plain submit could carry the RFC; the script shows the form once it handles it. */}
-					<form class="form" id="revisar" hidden>
-						<label for="rfcs">RFC a revisar</label>
-						<textarea
-							id="rfcs"
-							rows="6"
-							placeholder="Uno por línea, o separados por comas o espacios"
-							autocomplete="off"
-							autocapitalize="characters"
-							spellcheck="false"
-							aria-describedby="pista"></textarea>
-						<p class="hint" id="pista">Hasta {fmt(MAX)} a la vez. También sirve una columna copiada de Excel.</p>
-						<label for="archivo">O sube un archivo de texto o CSV</label>
-						<input id="archivo" type="file" accept=".txt,.csv,text/plain,text/csv" aria-describedby="pista-archivo" />
-						<p class="hint" id="pista-archivo">
-							Si es de Excel, guárdalo antes como CSV. Si subes el CSV que descargaste aquí en una revisión anterior, la
-							página te dice qué cambió desde entonces. El archivo se lee en tu navegador y no se sube a ningún lado.
-						</p>
-						<button type="submit">Revisar</button>
-						<p class="legend">Datos del SAT: {lists.map((list) => `${list.key}, ${listDate(list)}`).join(' · ')}.</p>
-					</form>
+		{/* No field has a name, so not even a plain submit could carry the RFC; the script shows the form once it handles it. */}
+		<form class="form" id="revisar" hidden>
+			<label for="rfcs">RFC a revisar</label>
+			<textarea
+				id="rfcs"
+				rows="3"
+				translate="no"
+				placeholder="Uno por línea, o separados por comas o espacios"
+				autocomplete="off"
+				autocapitalize="characters"
+				spellcheck="false"
+				aria-describedby="pista"></textarea>
+			<p class="hint" id="pista">También puedes pegar una columna de Excel.</p>
+			<label for="archivo">O elige un archivo de texto o CSV</label>
+			<input id="archivo" type="file" accept=".txt,.csv,text/plain,text/csv" aria-describedby="pista-archivo" />
+			<p class="hint" id="pista-archivo">
+				Máximo 2 MB. Al elegir el archivo empieza la revisión.
+				Usa un CSV que descargaste aquí para comparar los resultados con los anteriores.
+			</p>
+			<div class="actions">
+				<button type="submit">Revisar</button>
+				<button type="button" id="borrar">Borrar datos</button>
+			</div>
+		</form>
 
-					<section aria-labelledby="titulo-resultado">
-						<h2 class="sr-only" id="titulo-resultado">Resultado</h2>
-						{/* translate="no": a browser that translates the page would send the RFC to its service. */}
-						<div id="estado" role="status" aria-live="polite" translate="no">
-							<p class="count" id="cuenta"></p>
-							<p class="legend" id="nota" hidden></p>
-						</div>
-						<div class="export" id="exportar" hidden>
-							<button type="button" id="descargar" aria-describedby="pista-csv">Descargar el resultado (CSV)</button>
-							<p class="hint" id="pista-csv">
-								Con la situación de cada RFC, la fecha de cada lista, la hora de la revisión y la fuente. El archivo se arma
-								en tu navegador. Guárdalo: la próxima vez, súbelo aquí y verás qué cambió.
-							</p>
-						</div>
-						<ol class="list" id="lista" translate="no" data-modified={JSON.stringify(lists.flatMap((list) => list.modified ?? []))} data-dof={lists.find((list) => list.key === '49 Bis')!.stated}></ol>
-					</section>
+		<section aria-labelledby="titulo-resultado">
+			<h2 class="sr-only" id="titulo-resultado">Resultado</h2>
+			{/* translate="no": a browser that translates the page would send the RFC to its service. */}
+			<div id="estado" role="status" aria-live="polite" translate="no">
+				<p class="count" id="cuenta"></p>
+				<p class="legend" id="nota" hidden></p>
+			</div>
+			<div class="export" id="exportar" hidden>
+				<button type="button" id="descargar" aria-describedby="pista-csv">Descargar el resultado (CSV)</button>
+				<p class="hint" id="pista-csv">
+					Con la situación de cada RFC, la fecha de cada lista, la hora de la revisión y la fuente. El archivo se arma
+					en tu navegador. Guárdalo: la próxima vez, súbelo aquí y verás qué cambió.
+				</p>
+			</div>
+			<ol class="list" id="lista" translate="no" data-modified={JSON.stringify(lists.flatMap((list) => list.modified ?? []))} data-dof={lists.find((list) => list.key === '49 Bis')!.stated}></ol>
+		</section>
 
-					<section class="notes" id="notas">
-						<h2>Las cuatro listas</h2>
-						{
-							lists.map((list) => (
-								<p>
-									<strong>{LISTS[list.key].title}.</strong> {LISTS[list.key].what} En esta página:{' '}
-									{list.key === '69' || list.key === '49 Bis'
-										? `${fmt(list.rfcs)} RFC`
-										: `${fmt(list.rows - list.skipped)} registros de ${fmt(list.rfcs)} RFC (${counts(list)})`}, {listDate(list)}.
-								</p>
-							))
-						}
+		<section class="notes" id="notas">
+			<h2>Qué cubre cada lista</h2>
+			{
+				lists.map((list) => (
+					<p>
+						<strong>{LISTS[list.key].title}.</strong> {LISTS[list.key].what} En esta página:{' '}
+						{list.key === '69' || list.key === '49 Bis'
+							? `${fmt(list.rfcs)} RFC`
+							: `${fmt(list.rows - list.skipped)} registros de ${fmt(list.rfcs)} RFC (${counts(list)})`}, {listDate(list)}.
+					</p>
+				))
+			}
 
-						<h2>La 69-B en números</h2>
-						<p class="fine">
-							Un conteo de esta página sobre el archivo del SAT ({asOf}): no es una cifra oficial, ni un pronóstico para
-							ningún caso, ni un plazo legal. Los plazos los fija el artículo 69-B del Código Fiscal de la Federación.
-						</p>
-						<p>
-							<strong>En los últimos años.</strong> De los {fmt(recent.total)} registros cuya presunción se publicó en el DOF
-							de {n69.recent.from} a {n69.recent.to}, el archivo muestra {many(recent.definitivo, 'definitivo')},
-							{fmt(recent.favorable)} con sentencia favorable, {many(recent.desvirtuado, 'desvirtuado')} y {fmt(recent.presunto)}
-							aún como {recent.presunto === 1 ? 'presunto' : 'presuntos'}; una sentencia favorable puede llegar años
-							después.{older} Entre la presunción y el definitivo, los dos publicados en el DOF,
-							pasaron {fmt(n69.recent.days.median)} días en la mediana, unos {months} meses; la mitad de los casos tardó
-							entre {fmt(n69.recent.days.p25)} y {fmt(n69.recent.days.p75)} días ({fmt(n69.recent.days.n)} registros con
-							las dos fechas).
-						</p>
-						<p>
-							<strong>Cómo terminaron los más antiguos.</strong> De cada 100 registros cuya presunción se publicó en el DOF
-							de {n69.first} a {n69.settledBy}, hace al menos {SETTLED_AFTER} años, el archivo muestra {many(definitivos, 'definitivo')},
-							{favorables} con sentencia favorable, {many(desvirtuados, 'desvirtuado')} y {presuntos} aún como
-							{presuntos === 1 ? 'presunto' : 'presuntos'}. Son {fmt(n69.settled.total)} registros. Una sentencia favorable puede llegar años después, así que
-							esa parte aún puede crecer.
-						</p>
-						<figure class="chart">
-							<figcaption>
-								Presunciones publicadas en el DOF por año, {n69.first} a {n69.last}{n69.partial && `; ${n69.last} está incompleto`}
-							</figcaption>
-							<div
-								class="plot"
-								role="img"
-								aria-label={`Presunciones publicadas en el DOF por año: ${n69.years.map((year) => `${year.year}${unfinished(year.year)}, ${fmt(year.total)}`).join('; ')}.`}>
+			<h2>La 69-B en números</h2>
+			<p class="fine">
+				Un conteo de esta página sobre el archivo del SAT ({asOf}): no es una cifra oficial, ni un pronóstico para
+				ningún caso, ni un plazo legal. Los plazos los fija el artículo 69-B del Código Fiscal de la Federación.
+			</p>
+			<p>
+				<strong>En los últimos años.</strong> De los {fmt(recent.total)} registros cuya presunción se publicó en el DOF
+				de {n69.recent.from} a {n69.recent.to}, el archivo muestra {many(recent.definitivo, 'definitivo')},
+				{fmt(recent.favorable)} con sentencia favorable, {many(recent.desvirtuado, 'desvirtuado')} y {fmt(recent.presunto)}
+				aún como {recent.presunto === 1 ? 'presunto' : 'presuntos'}; una sentencia favorable puede llegar años
+				después.{older} Entre la presunción y el definitivo, los dos publicados en el DOF,
+				pasaron {fmt(n69.recent.days.median)} días en la mediana, unos {months} meses; la mitad de los casos tardó
+				entre {fmt(n69.recent.days.p25)} y {fmt(n69.recent.days.p75)} días ({fmt(n69.recent.days.n)} registros con
+				las dos fechas).
+			</p>
+			<p>
+				<strong>Cómo terminaron los más antiguos.</strong> De cada 100 registros cuya presunción se publicó en el DOF
+				de {n69.first} a {n69.settledBy}, hace al menos {SETTLED_AFTER} años, el archivo muestra {many(definitivos, 'definitivo')},
+				{favorables} con sentencia favorable, {many(desvirtuados, 'desvirtuado')} y {presuntos} aún como
+				{presuntos === 1 ? 'presunto' : 'presuntos'}. Son {fmt(n69.settled.total)} registros. Una sentencia favorable puede llegar años después, así que
+				esa parte aún puede crecer.
+			</p>
+			<figure class="chart">
+				<figcaption>
+					Presunciones publicadas en el DOF por año, {n69.first} a {n69.last}{n69.partial && `; ${n69.last} está incompleto`}
+				</figcaption>
+				<div class="scroll" role="region" aria-label="Gráfica por año" tabindex="0">
+					<div class="chart-body" style={`--years: ${n69.years.length}`}>
+						<div
+							class="plot"
+							role="img"
+							aria-label={`Presunciones publicadas en el DOF por año: ${n69.years.map((year) => `${year.year}${unfinished(year.year)}, ${fmt(year.total)}`).join('; ')}.`}>
+							{
+								ticks.map((tick) => (
+									<div class="tick" style={`bottom: ${(tick / top) * 100}%`}>
+										<span>{fmt(tick)}</span>
+									</div>
+								))
+							}
+							<div class="cols">
 								{
-									ticks.map((tick) => (
-										<div class="tick" style={`bottom: ${(tick / top) * 100}%`}>
-											<span>{fmt(tick)}</span>
+									n69.years.map((year) => (
+										<div class="col" title={`${year.year}${unfinished(year.year)}: ${fmt(year.total)} presunciones`}>
+											{labeled.has(year.year) && <span class="val">{fmt(year.total)}</span>}
+											<div
+												class:list={['bar', { partial: unfinished(year.year), zero: !year.total }]}
+												style={`height: ${(year.total / top) * 100}%`}
+											/>
 										</div>
 									))
 								}
-								<div class="cols">
-									{
-										n69.years.map((year) => (
-											<div class="col" title={`${year.year}${unfinished(year.year)}: ${fmt(year.total)} presunciones`}>
-												{labeled.has(year.year) && <span class="val">{fmt(year.total)}</span>}
-												<div
-													class:list={['bar', { partial: unfinished(year.year), zero: !year.total }]}
-													style={`height: ${(year.total / top) * 100}%`}
-												/>
-											</div>
-										))
-									}
-								</div>
 							</div>
-							<div class="years" aria-hidden="true">
-								{n69.years.map((year) => <span>{year.year}</span>)}
-							</div>
-						</figure>
-						<details class="table">
-							<summary>Ver los números por año</summary>
-							<div class="scroll">
-							<table>
-								<thead>
-									<tr>
-										<th scope="col">Año de la presunción</th>
-										<th scope="col">Registros</th>
-										<th scope="col">Definitivos</th>
-										<th scope="col">Sentencia favorable</th>
-										<th scope="col">Desvirtuados</th>
-										<th scope="col">Presuntos</th>
-									</tr>
-								</thead>
-								<tbody>
-									{
-										n69.years.map((year) => (
-											<tr>
-												<th scope="row">{year.year}</th>
-												<td>{fmt(year.total)}</td>
-												<td>{fmt(year.definitivo)}</td>
-												<td>{fmt(year.favorable)}</td>
-												<td>{fmt(year.desvirtuado)}</td>
-												<td>{fmt(year.presunto)}</td>
-											</tr>
-										))
-									}
-								</tbody>
-							</table>
-							</div>
-							<p class="fine">
-								Todas las cifras pueden cambiar con cada archivo del SAT, sobre todo de {n69.settledBy + 1} en adelante{n69.partial && `; ${n69.last} está incompleto`}.
-							</p>
-						</details>
-						<p class="fine">
-							Así se cuentan: cada registro del listado completo del 69-B que trae RFC, en el año en que se publicó su
-							presunción en el DOF, o en la página del SAT si el archivo no trae la fecha del DOF; su situación es la del
-							archivo. Solo cuenta lo que el archivo actual conserva, así que los primeros años reflejan también cómo lo ha
-							llevado el SAT.{n69.undated > 0 && (n69.undated === 1 ? ' Un registro no trae una fecha legible de su presunción y no se cuenta.' : ` ${fmt(n69.undated)} registros no traen una fecha legible de su presunción y no se cuentan.`)}
-						</p>
-
-						<h2>De dónde salen estos datos</h2>
-						<p>
-							<strong>La fuente.</strong> Los archivos de datos abiertos del SAT, en su página
-							<a href={SAT_PAGE} target="_blank" rel="noopener noreferrer">«Contribuyentes publicados»</a>. El SAT dice
-							en el archivo del 69-B que estos listados son de carácter público. Del 69-B se usa el listado completo, con
-							presuntos, desvirtuados, definitivos y sentencias favorables. Los del 49 Bis no están en esos archivos: salen
-							de los avisos del <a href={DOF_PAGE} target="_blank" rel="noopener noreferrer">Diario Oficial de la
-							Federación</a>, leídos día por día con su servicio de datos abiertos, y cada resultado enlaza a su aviso. Un
-							RFC puede tener más de un registro en una misma lista, y la página muestra cada uno.
-						</p>
-						<p>
-							<strong>Las fechas.</strong> El SAT publica cada etapa en su página y en el Diario Oficial de la Federación
-							(DOF), y la página muestra las dos fechas como vienen en su archivo; cuando una casilla trae dos fechas,
-							muestra las dos. Del 49 Bis muestra la de su aviso en el DOF. Qué efecto tiene cada publicación, y los plazos
-							que abre, lo dicen los artículos 69-B, 69-B Bis y 49 Bis del Código Fiscal de la Federación: <a href="https://www.diputados.gob.mx/LeyesBiblio/pdf/CFF.pdf" target="_blank" rel="noopener noreferrer"
-								>su texto vigente, en la página de la Cámara de Diputados</a
-							>.
-						</p>
-						<p>
-							<strong>Qué guarda esta página.</strong> De los archivos del SAT y de los avisos del DOF solo toma el RFC, la
-							lista, la situación, las fechas y la clave del aviso. No muestra nombres ni busca por nombre: responde solo por los RFC que tú traes. Tampoco guarda
-							lo que pegas o subes, porque la revisión corre en tu navegador. Para decirte qué cambió desde tu revisión
-							anterior, lee el CSV que tú guardaste; de su lado no guarda nada. Puedes comprobarlo: después de tu primera
-							revisión, desconecta tu internet y sigue revisando; funciona igual, porque la página ya tiene las listas.
-						</p>
-						<p>
-							<strong>Lo que no se puede revisar.</strong> Del artículo 69 solo está la lista de créditos exigibles: un
-							contribuyente no localizado, o con créditos firmes, no aparece aquí. Del 49 Bis solo están los avisos
-							publicados hasta el último día leído del DOF: uno posterior no aparece. {fmt(of69B.skipped)} filas del 69-B no
-							traen RFC (el SAT escribe «XXXXXXXXXXXX»), así que tampoco. Y {fmt(of69B.unreadable)} fechas vienen mal
-							escritas en el archivo del 69-B: la página lo dice en lugar de adivinarlas.
-						</p>
-						<p>
-							<strong>No es asesoría fiscal.</strong> Esta página dice lo que publica el SAT y de qué fecha es cada lista.
-							No dice qué hacer si un proveedor aparece: esa decisión es tuya, o de quien lleva tu contabilidad. Las
-							listas cambian, así que antes de decidir, confirma en la página del SAT y en el DOF.
-						</p>
-						<p>
-							<strong>Sitio no oficial.</strong> Esta página no es del SAT ni lo sustituye.
-						</p>
-						<p>
-							<strong>Correcciones y comentarios.</strong> Si ves un error, si te sirvió o si le falta algo, escríbeme a
-							<a href="mailto:martin@martinme.dev">martin@martinme.dev</a>.
-						</p>
-					</section>
+						</div>
+						<div class="years" aria-hidden="true">
+							{n69.years.map((year) => <span>{year.year}</span>)}
+						</div>
+					</div>
 				</div>
-			</div>
-		</main>
-		<div lang="en"><Footer /></div>
-		<script>
-			import indexUrl from '../data/sat-listas.json?url';
-			import {
-				DOF_STALE_AFTER,
-				LISTS,
-				MAX,
-				SHOWN,
-				STALE_AFTER,
-				ageInDays,
-				ago,
-				changeText,
-				check,
-				compare,
-				csvName,
-				dateText,
-				fileText,
-				listDate,
-				readPrevious,
-				readRfcs,
-				sourceOf,
-				stageText,
-				standing,
-				summary,
-				toCsv,
-				type Change,
-				type Entry,
-				type Previous,
-				type Index,
-				type List,
-				type Read,
-				type Result,
-			} from '../sat-listas';
+			</figure>
+			<details class="table">
+				<summary>Ver los números por año</summary>
+				<div class="scroll" role="region" aria-label="Cifras por año" tabindex="0">
+					<table>
+						<thead>
+							<tr>
+								<th scope="col">Año de la presunción</th>
+								<th scope="col">Registros</th>
+								<th scope="col">Definitivos</th>
+								<th scope="col">Sentencia favorable</th>
+								<th scope="col">Desvirtuados</th>
+								<th scope="col">Presuntos</th>
+							</tr>
+						</thead>
+						<tbody>
+							{
+								n69.years.map((year) => (
+									<tr>
+										<th scope="row">{year.year}</th>
+										<td>{fmt(year.total)}</td>
+										<td>{fmt(year.definitivo)}</td>
+										<td>{fmt(year.favorable)}</td>
+										<td>{fmt(year.desvirtuado)}</td>
+										<td>{fmt(year.presunto)}</td>
+									</tr>
+								))
+							}
+						</tbody>
+					</table>
+				</div>
+				<p class="fine">
+					Todas las cifras pueden cambiar con cada archivo del SAT, sobre todo de {n69.settledBy + 1} en adelante{n69.partial && `; ${n69.last} está incompleto`}.
+				</p>
+			</details>
+			<p class="fine">
+				Así se cuentan: cada registro del listado completo del 69-B que trae RFC, en el año en que se publicó su
+				presunción en el DOF, o en la página del SAT si el archivo no trae la fecha del DOF; su situación es la del
+				archivo. Solo cuenta lo que el archivo actual conserva, así que los primeros años reflejan también cómo lo ha
+				llevado el SAT.{n69.undated > 0 && (n69.undated === 1 ? ' Un registro no trae una fecha legible de su presunción y no se cuenta.' : ` ${fmt(n69.undated)} registros no traen una fecha legible de su presunción y no se cuentan.`)}
+			</p>
 
-			type Data = { lists: List[]; rfc: Index };
+			<h2>De dónde salen estos datos</h2>
+			<p>
+				<strong>La fuente.</strong> Los archivos de datos abiertos del SAT, en su página
+					<a href={SAT_PAGE} target="_blank" rel="noopener noreferrer">«Contribuyentes publicados»</a>. El SAT dice
+					en el archivo del 69-B que estos listados son de carácter público. Del 69-B se usa el listado completo, con
+					presuntos, desvirtuados, definitivos y sentencias favorables. Los del 49 Bis no están en esos archivos: salen
+					de los avisos del <a href={DOF_PAGE} target="_blank" rel="noopener noreferrer">Diario Oficial de la
+					Federación</a>, leídos día por día con su servicio de datos abiertos, y cada resultado enlaza a su aviso. Un
+					RFC puede tener más de un registro en una misma lista, y la página muestra cada uno.
+				</p>
+				<p>
+					<strong>Las fechas.</strong> El SAT publica cada etapa en su página y en el Diario Oficial de la Federación
+					(DOF), y la página muestra las dos fechas como vienen en su archivo; cuando una casilla trae dos fechas,
+					muestra las dos. Del 49 Bis muestra la de su aviso en el DOF. Qué efecto tiene cada publicación, y los plazos
+					que abre, lo dicen los artículos 69-B, 69-B Bis y 49 Bis del Código Fiscal de la Federación: <a href="https://www.diputados.gob.mx/LeyesBiblio/pdf/CFF.pdf" target="_blank" rel="noopener noreferrer"
+						>su texto vigente, en la página de la Cámara de Diputados</a
+					>.
+				</p>
+				<p>
+					<strong>Qué guarda esta página.</strong> De los archivos del SAT y de los avisos del DOF solo toma el RFC, la
+					lista, la situación, las fechas y la clave del aviso. No muestra nombres ni busca por nombre: responde solo por los RFC que tú traes. Tampoco guarda
+					lo que pegas o subes, porque la revisión corre en tu navegador. Para decirte qué cambió desde tu revisión
+					anterior, lee el CSV que tú guardaste; de su lado no guarda nada. Puedes comprobarlo: después de tu primera
+					revisión, desconecta tu internet y sigue revisando; funciona igual, porque la página ya tiene las listas.
+				</p>
+				<p>
+					<strong>Lo que no se puede revisar.</strong> Del artículo 69 solo está la lista de créditos exigibles: un
+					contribuyente no localizado, o con créditos firmes, no aparece aquí. Del 49 Bis solo están los avisos
+					publicados hasta el último día leído del DOF: uno posterior no aparece. {fmt(of69B.skipped)} filas del 69-B no
+					traen RFC (el SAT escribe «XXXXXXXXXXXX»), así que tampoco. Y {fmt(of69B.unreadable)} fechas vienen mal
+					escritas en el archivo del 69-B: la página lo dice en lugar de adivinarlas.
+				</p>
+				<p>
+					<strong>No es asesoría fiscal.</strong> Esta página dice lo que publica el SAT y de qué fecha es cada lista.
+					No dice qué hacer si un proveedor aparece: esa decisión es tuya, o de quien lleva tu contabilidad. Las
+					listas cambian, así que antes de decidir, confirma en la página del SAT y en el DOF.
+				</p>
+				<p>
+					<strong>Sitio no oficial.</strong> Esta página no es del SAT ni lo sustituye.
+			</p>
+			<p>
+				<strong>Correcciones y comentarios.</strong> Soy <a href="/about/" hreflang="en">Martin Morales</a>. Si ves un error, si te sirvió o si le falta algo, escríbeme a
+				<a href="mailto:martin@martinme.dev">martin@martinme.dev</a>.
+			</p>
+		</section>
+	</div>
+</Page>
 
-			const form = document.getElementById('revisar') as HTMLFormElement;
-			const box = document.getElementById('rfcs') as HTMLTextAreaElement;
-			const upload = document.getElementById('archivo') as HTMLInputElement;
-			const count = document.getElementById('cuenta') as HTMLElement;
-			const note = document.getElementById('nota') as HTMLElement;
-			const list = document.getElementById('lista') as HTMLElement;
-			const notice = document.getElementById('aviso') as HTMLElement;
-			const exporter = document.getElementById('exportar') as HTMLElement;
-			const download = document.getElementById('descargar') as HTMLButtonElement;
-			const fmt = (n: number) => n.toLocaleString('en-US');
-			// What the last check found, and when, kept only in this page, for the CSV.
-			let last: { results: Result[]; lists: List[]; read: Read; now: number } | null = null;
-			// The earlier check an uploaded CSV brought, kept for a retry until the box is edited or another file comes.
-			let carried: Previous | null = null;
-			// Each check, or rejected file, takes a number; a check still loading when a newer one starts shows nothing.
-			let current = 0;
+<script>
+	import indexUrl from '../data/sat-listas.json?url';
+	import {
+		DOF_STALE_AFTER,
+		LISTS,
+		MAX,
+		SHOWN,
+		STALE_AFTER,
+		ageInDays,
+		ago,
+		changeText,
+		check,
+		compare,
+		csvName,
+		dateText,
+		fileText,
+		listDate,
+		readPrevious,
+		readRfcs,
+		sourceOf,
+		stageText,
+		standing,
+		summary,
+		toCsv,
+		type Change,
+		type Entry,
+		type Previous,
+		type Index,
+		type List,
+		type Read,
+		type Result,
+	} from '../sat-listas';
 
-			// A new check, or a failed one, hides the last result's download.
-			function forget() {
-				exporter.hidden = true;
-				last = null;
-				return ++current;
+	type Data = { lists: List[]; rfc: Index };
+
+	const form = document.getElementById('revisar') as HTMLFormElement;
+	const box = document.getElementById('rfcs') as HTMLTextAreaElement;
+	const upload = document.getElementById('archivo') as HTMLInputElement;
+	const count = document.getElementById('cuenta') as HTMLElement;
+	const note = document.getElementById('nota') as HTMLElement;
+	const list = document.getElementById('lista') as HTMLElement;
+	const notice = document.getElementById('aviso') as HTMLElement;
+	const exporter = document.getElementById('exportar') as HTMLElement;
+	const download = document.getElementById('descargar') as HTMLButtonElement;
+	const fmt = (n: number) => n.toLocaleString('en-US');
+	// What the last check found, and when, kept only in this page, for the CSV.
+	let last: { results: Result[]; lists: List[]; read: Read; now: number } | null = null;
+	// The earlier check an uploaded CSV brought, kept for a retry until the box is edited or another file comes.
+	let carried: Previous | null = null;
+	// Invalidate every older read or lookup as soon as the visitor changes the input.
+	let current = 0;
+
+	let saying = 0;
+	function forget() {
+		window.clearTimeout(saying);
+		count.textContent = note.textContent = '';
+		note.hidden = true;
+		list.replaceChildren();
+		exporter.hidden = true;
+		last = null;
+		return ++current;
+	}
+	const BIGGEST = 2 * 1024 * 1024; // bytes; a list of RFC is far smaller
+
+	// The index is fetched from this site on the first check, and never with the RFC in the request.
+	// After a refresh is deployed, the old index is gone: a page opened before that gets a 404.
+	let loading: Promise<Data> | null = null;
+	function load(): Promise<Data> {
+		loading ??= fetch(indexUrl).then((response) => {
+			if (!response.ok) throw new Error(String(response.status));
+			return response.json();
+		});
+		return loading.catch((problem) => {
+			loading = null;
+			throw problem;
+		});
+	}
+
+	function el(tag: string, className = '', text = ''): HTMLElement {
+		const node = document.createElement(tag);
+		if (className) node.className = className;
+		if (text) node.textContent = text;
+		return node;
+	}
+
+	// The mark beside each RFC. One that appears only in its favor shows those statuses instead.
+	const MARK = { against: 'Aparece', clear: 'No aparece' };
+
+	// The mark of what happened since the visitor's earlier check, if they brought one.
+	const CHANGE: Record<Change, string> = { new: 'Nuevo', changed: 'Cambió', gone: 'Antes aparecía', unseen: 'No revisado antes', same: '' };
+
+	function row(result: Result, lists: Map<string, List>, change?: Change): HTMLElement {
+		const kind = standing(result);
+		const item = el('li', `res ${kind}`);
+		const title = el('p', 'rfc', result.rfc);
+		const statuses = [...new Set(result.entries.map(([, status]) => status))].join(' y ');
+		title.append(' ', el('span', 'badge', kind === 'favor' ? statuses : MARK[kind]));
+		if (change && CHANGE[change]) title.append(' ', el('span', 'badge change', CHANGE[change]));
+		item.append(title);
+		if (kind === 'clear') {
+			item.append(
+				el('p', 'who', 'No aparece en las cuatro listas de esta página, con datos hasta las fechas de arriba. Del 69 solo se revisan los créditos exigibles. No es una constancia.'),
+			);
+		}
+		const per = new Map<string, number>();
+		for (const [key] of result.entries) per.set(key, (per.get(key) ?? 0) + 1);
+		for (const [key, n] of per) {
+			if (n > 1) item.append(el('p', 'who', `El SAT publica ${n} registros de este RFC en el ${key}; cada uno va aparte.`));
+		}
+		for (const one of result.entries) {
+			const [key, status, stages, code] = one as Entry;
+			const entry = el('div', `entry ${standing({ rfc: result.rfc, entries: [one] })}`);
+			const head = el('p', 'when');
+			head.append(el('span', '', `Lista ${key}`), ' ', el('span', '', `Situación: ${status}`));
+			entry.append(head);
+			const meaning = LISTS[key]?.statuses[status];
+			if (meaning) entry.append(el('p', 'who', meaning));
+			// How long ago a notice came out says at a glance whether its term is still running.
+			for (const stage of stages) entry.append(el('p', 'stage', `${stageText(stage)}${code ? `, ${ago(stage[2], Date.now())}` : ''}`));
+			const foot = el('p', 'foot');
+			const info = lists.get(key);
+			foot.append(el('span', '', `${LISTS[key]?.title ?? key}${info ? `, ${listDate(info)}` : ''}`));
+			const link = el('a', '', code ? 'Ver el aviso en el DOF' : 'Ver las listas en el SAT') as HTMLAnchorElement;
+			link.href = sourceOf(one);
+			link.target = '_blank';
+			link.rel = 'noopener noreferrer';
+			foot.append(' ', link);
+			entry.append(foot);
+			item.append(entry);
+		}
+		return item;
+	}
+
+	// Past SHOWN results, the RFC not found go in one folded line, and the list shows the ones that appear.
+	function folded(clear: Result[]): HTMLElement {
+		const item = el('li', 'res clear');
+		const more = el('details');
+		more.append(
+			el('summary', '', `${fmt(clear.length)} RFC no ${clear.length === 1 ? 'aparece' : 'aparecen'} en estas listas`),
+			el('p', 'folded', clear.map((result) => result.rfc).join(' ')),
+		);
+		item.append(more);
+		return item;
+	}
+
+	// The status region is emptied first and filled a moment later, so a screen reader announces
+	// even a message that repeats the last one.
+	function say(text: string, more = '') {
+		window.clearTimeout(saying);
+		count.textContent = '';
+		note.textContent = '';
+		saying = window.setTimeout(() => {
+			count.textContent = text;
+			note.textContent = more;
+			note.hidden = !more;
+		}, 60);
+	}
+
+	async function run(read: Read, where: string, previous: Previous | null = null) {
+		const mine = forget();
+		if (!read.rfcs.length) {
+			say(
+				`No encontré ningún RFC en ${where}.`,
+				read.doubtful.length ? `Esto no tiene forma de RFC completo: ${read.doubtful.slice(0, 10).join(', ')}.` : '',
+			);
+			return;
+		}
+		say('Cargando las listas…');
+		let data: Data;
+		try {
+			data = await load();
+		} catch (problem) {
+			if (mine !== current) return;
+			say(
+				(problem as Error).message === '404'
+					? 'Esta página se actualizó: recárgala para revisar con las listas nuevas.'
+					: 'No se pudieron cargar las listas. Revisa tu conexión y vuelve a intentar.',
+			);
+			return;
+		}
+		if (mine !== current) return;
+		try {
+			const lists = new Map(data.lists.map((info) => [info.key, info]));
+			const results = check(data.rfc, read.rfcs);
+			const changes = previous ? compare(previous, results) : new Map<string, Change>();
+			const draw = (result: Result) => row(result, lists, changes.get(result.rfc));
+			if (results.length > SHOWN) {
+				// One that left a list since the earlier check stays in view, though it no longer appears.
+				const quiet = (result: Result) => standing(result) === 'clear' && changes.get(result.rfc) !== 'gone';
+				const clear = results.filter(quiet);
+				const shown = results.filter((result) => !quiet(result));
+				list.replaceChildren(...shown.map(draw), ...(clear.length ? [folded(clear)] : []));
+			} else {
+				list.replaceChildren(...results.map(draw));
 			}
-			const BIGGEST = 2 * 1024 * 1024; // bytes; a list of RFC is far smaller
-
-			// The index is fetched from this site on the first check, and never with the RFC in the request.
-			// After a refresh is deployed, the old index is gone: a page opened before that gets a 404.
-			let loading: Promise<Data> | null = null;
-			function load(): Promise<Data> {
-				loading ??= fetch(indexUrl).then((response) => {
-					if (!response.ok) throw new Error(String(response.status));
-					return response.json();
-				});
-				return loading.catch((problem) => {
-					loading = null;
-					throw problem;
-				});
+			last = { results, lists: data.lists, read, now: Date.now() };
+			exporter.hidden = false;
+			const more = [];
+			if (previous) more.push(changeText(previous, results, data.lists));
+			if (read.extra) more.push(`Revisé los primeros ${fmt(MAX)}; ${fmt(read.extra)} quedaron sin revisar.`);
+			if (read.doubtful.length) {
+				const shown = read.doubtful.slice(0, 10).join(', ');
+				const rest = read.doubtful.length > 10 ? ` y ${fmt(read.doubtful.length - 10)} más` : '';
+				more.push(`Esto no tiene forma de RFC completo, así que no lo revisé: ${shown}${rest}.`);
 			}
+			say(summary(results), more.join(' '));
+		} catch {
+			forget();
+			say('Algo falló al revisar. Recarga la página e intenta de nuevo.');
+		}
+	}
 
-			function el(tag: string, className = '', text = ''): HTMLElement {
-				const node = document.createElement(tag);
-				if (className) node.className = className;
-				if (text) node.textContent = text;
-				return node;
-			}
+	// The CSV is made here and handed to the browser as a file: nothing is sent anywhere.
+	// The mark at its start tells Excel the file is UTF-8, so an Ñ stays an Ñ.
+	download.addEventListener('click', () => {
+		if (!last) return;
+		const { results, lists, read, now } = last;
+		const file = new Blob(['\uFEFF', toCsv(results, lists, now, read)], { type: 'text/csv;charset=utf-8' });
+		const url = URL.createObjectURL(file);
+		const link = document.createElement('a');
+		link.href = url;
+		link.download = csvName(now);
+		link.click();
+		// Safari can still be reading the file a second later.
+		window.setTimeout(() => URL.revokeObjectURL(url), 40_000);
+	});
 
-			// The mark beside each RFC. One that appears only in its favor shows those statuses instead.
-			const MARK = { against: 'Aparece', clear: 'No aparece' };
+	form.addEventListener('submit', (event) => {
+		event.preventDefault();
+		run(readRfcs(box.value), 'lo que pegaste', readPrevious(box.value) ?? carried);
+	});
 
-			// The mark of what happened since the visitor's earlier check, if they brought one.
-			const CHANGE: Record<Change, string> = { new: 'Nuevo', changed: 'Cambió', gone: 'Antes aparecía', unseen: 'No revisado antes', same: '' };
+	box.addEventListener('input', () => {
+		carried = null;
+		forget();
+	});
 
-			function row(result: Result, lists: Map<string, List>, change?: Change): HTMLElement {
-				const kind = standing(result);
-				const item = el('li', `res ${kind}`);
-				const title = el('p', 'rfc', result.rfc);
-				const statuses = [...new Set(result.entries.map(([, status]) => status))].join(' y ');
-				title.append(' ', el('span', 'badge', kind === 'favor' ? statuses : MARK[kind]));
-				if (change && CHANGE[change]) title.append(' ', el('span', 'badge change', CHANGE[change]));
-				item.append(title);
-				if (kind === 'clear') {
-					item.append(
-						el('p', 'who', 'No aparece en las cuatro listas de esta página, con datos hasta las fechas de arriba. Del 69 solo se revisan los créditos exigibles. No es una constancia.'),
-					);
-				}
-				const per = new Map<string, number>();
-				for (const [key] of result.entries) per.set(key, (per.get(key) ?? 0) + 1);
-				for (const [key, n] of per) {
-					if (n > 1) item.append(el('p', 'who', `El SAT publica ${n} registros de este RFC en el ${key}; cada uno va aparte.`));
-				}
-				for (const one of result.entries) {
-					const [key, status, stages, code] = one as Entry;
-					const entry = el('div', `entry ${standing({ rfc: result.rfc, entries: [one] })}`);
-					const head = el('p', 'when');
-					head.append(el('span', '', `Lista ${key}`), ' ', el('span', '', `Situación: ${status}`));
-					entry.append(head);
-					const meaning = LISTS[key]?.statuses[status];
-					if (meaning) entry.append(el('p', 'who', meaning));
-					// How long ago a notice came out says at a glance whether its term is still running.
-					for (const stage of stages) entry.append(el('p', 'stage', `${stageText(stage)}${code ? `, ${ago(stage[2], Date.now())}` : ''}`));
-					const foot = el('p', 'foot');
-					const info = lists.get(key);
-					foot.append(el('span', '', `${LISTS[key]?.title ?? key}${info ? `, ${listDate(info)}` : ''}`));
-					const link = el('a', '', code ? 'Ver el aviso en el DOF' : 'Ver las listas en el SAT') as HTMLAnchorElement;
-					link.href = sourceOf(one);
-					link.target = '_blank';
-					link.rel = 'noopener noreferrer';
-					foot.append(' ', link);
-					entry.append(foot);
-					item.append(entry);
-				}
-				return item;
-			}
+	document.getElementById('borrar')!.addEventListener('click', () => {
+		box.value = '';
+		upload.value = '';
+		carried = null;
+		forget();
+		box.focus();
+	});
 
-			// Past SHOWN results, the RFC not found go in one folded line, and the list shows the ones that appear.
-			function folded(clear: Result[]): HTMLElement {
-				const item = el('li', 'res clear');
-				const more = el('details');
-				more.append(
-					el('summary', '', `${fmt(clear.length)} RFC no ${clear.length === 1 ? 'aparece' : 'aparecen'} en estas listas`),
-					el('p', 'folded', clear.map((result) => result.rfc).join(' ')),
-				);
-				item.append(more);
-				return item;
-			}
+	upload.addEventListener('change', async () => {
+		const file = upload.files?.[0];
+		upload.value = '';
+		if (!file) return;
+		carried = null;
+		const mine = forget();
+		if (/\.xlsx?$/i.test(file.name)) {
+			say('Ese archivo es de Excel.', 'Guárdalo como CSV y vuelve a elegirlo.');
+			return;
+		}
+		if (file.size > BIGGEST) {
+			say('El archivo es muy grande.', 'Elige uno de hasta 2 MB o pega los RFC.');
+			return;
+		}
+		say('Leyendo el archivo…');
+		const text = await fileText(file);
+		if (mine !== current) return;
+		if (text === null) {
+			say('No se pudo leer el archivo.', 'Vuelve a elegirlo o pega los RFC.');
+			return;
+		}
+		const read = readRfcs(text);
+		box.value = read.rfcs.join('\n');
+		carried = readPrevious(text);
+		run(read, 'el archivo', carried);
+	});
 
-			// The status region is emptied first and filled a moment later, so a screen reader announces
-			// even a message that repeats the last one.
-			let saying = 0;
-			function say(text: string, more = '') {
-				window.clearTimeout(saying);
-				count.textContent = '';
-				note.textContent = '';
-				saying = window.setTimeout(() => {
-					count.textContent = text;
-					note.textContent = more;
-					note.hidden = !more;
-				}, 60);
-			}
+	form.hidden = false; // only now does Revisar run here, in the browser
 
-			async function run(read: Read, where: string, previous: Previous | null = null) {
-				list.replaceChildren();
-				const mine = forget();
-				if (!read.rfcs.length) {
-					say(
-						`No encontré ningún RFC en ${where}.`,
-						read.doubtful.length ? `Esto no tiene forma de RFC completo: ${read.doubtful.slice(0, 10).join(', ')}.` : '',
-					);
-					return;
-				}
-				say('Cargando las listas…');
-				let data: Data;
-				try {
-					data = await load();
-				} catch (problem) {
-					if (mine !== current) return;
-					say(
-						(problem as Error).message === '404'
-							? 'Esta página se actualizó: recárgala para revisar con las listas nuevas.'
-							: 'No se pudieron cargar las listas. Revisa tu conexión y vuelve a intentar.',
-					);
-					return;
-				}
-				if (mine !== current) return;
-				try {
-					const lists = new Map(data.lists.map((info) => [info.key, info]));
-					const results = check(data.rfc, read.rfcs);
-					const changes = previous ? compare(previous, results) : new Map<string, Change>();
-					const draw = (result: Result) => row(result, lists, changes.get(result.rfc));
-					if (results.length > SHOWN) {
-						// One that left a list since the earlier check stays in view, though it no longer appears.
-						const quiet = (result: Result) => standing(result) === 'clear' && changes.get(result.rfc) !== 'gone';
-						const clear = results.filter(quiet);
-						const shown = results.filter((result) => !quiet(result));
-						list.replaceChildren(...shown.map(draw), ...(clear.length ? [folded(clear)] : []));
-					} else {
-						list.replaceChildren(...results.map(draw));
-					}
-					last = { results, lists: data.lists, read, now: Date.now() };
-					exporter.hidden = false;
-					const more = [];
-					if (previous) more.push(changeText(previous, results, data.lists));
-					if (read.extra) more.push(`Revisé los primeros ${fmt(MAX)}; ${fmt(read.extra)} quedaron sin revisar.`);
-					if (read.doubtful.length) {
-						const shown = read.doubtful.slice(0, 10).join(', ');
-						const rest = read.doubtful.length > 10 ? ` y ${fmt(read.doubtful.length - 10)} más` : '';
-						more.push(`Esto no tiene forma de RFC completo, así que no lo revisé: ${shown}${rest}.`);
-					}
-					say(summary(results), more.join(' '));
-				} catch {
-					list.replaceChildren();
-					forget();
-					say('Algo falló al revisar. Recarga la página e intenta de nuevo.');
-				}
-			}
-
-			// The CSV is made here and handed to the browser as a file: nothing is sent anywhere.
-			// The mark at its start tells Excel the file is UTF-8, so an Ñ stays an Ñ.
-			download.addEventListener('click', () => {
-				if (!last) return;
-				const { results, lists, read, now } = last;
-				const file = new Blob(['\uFEFF', toCsv(results, lists, now, read)], { type: 'text/csv;charset=utf-8' });
-				const url = URL.createObjectURL(file);
-				const link = document.createElement('a');
-				link.href = url;
-				link.download = csvName(now);
-				link.click();
-				// Safari can still be reading the file a second later.
-				window.setTimeout(() => URL.revokeObjectURL(url), 40_000);
-			});
-
-			form.addEventListener('submit', (event) => {
-				event.preventDefault();
-				run(readRfcs(box.value), 'lo que pegaste', readPrevious(box.value) ?? carried);
-			});
-
-			box.addEventListener('input', () => {
-				carried = null;
-			});
-
-			upload.addEventListener('change', async () => {
-				const file = upload.files?.[0];
-				upload.value = '';
-				if (!file) return;
-				carried = null;
-				if (/\.xlsx?$/i.test(file.name)) {
-					list.replaceChildren();
-					forget();
-					say('Ese archivo es de Excel.', 'Guárdalo como CSV (Archivo, Guardar como, CSV) y súbelo de nuevo.');
-					return;
-				}
-				if (file.size > BIGGEST) {
-					list.replaceChildren();
-					forget();
-					say('El archivo es muy grande.', `Sube uno de hasta 2 MB, o pega los RFC.`);
-					return;
-				}
-				const before = current;
-				const text = await fileText(file);
-				if (text === null) {
-					// A slow read can fail after a newer check has started: that check keeps the screen.
-					if (before !== current) return;
-					list.replaceChildren();
-					forget();
-					say('No se pudo leer el archivo.', 'Súbelo de nuevo, o pega los RFC.');
-					return;
-				}
-				const read = readRfcs(text);
-				box.value = read.rfcs.join('\n');
-				carried = readPrevious(text);
-				run(read, 'el archivo', carried);
-			});
-
-			form.hidden = false; // only now does Revisar run here, in the browser
-
-			const warnings = [];
-			const days = ageInDays(JSON.parse(list.dataset.modified ?? '[]'), Date.now());
-			if (days > STALE_AFTER) {
-				warnings.push(`El archivo más reciente del SAT en esta página es de hace ${days} días. Puede que el SAT ya haya cambiado las listas: confirma en su página antes de decidir.`);
-			}
-			const read = list.dataset.dof ?? '';
-			if (ageInDays([`${read}T00:00:00-06:00`], Date.now()) > DOF_STALE_AFTER) {
-				warnings.push(`Del 49 Bis, el Diario Oficial está leído hasta el ${dateText(read)}, ${ago(read, Date.now())}: un aviso posterior no aparece aquí.`);
-			}
-			notice.textContent = warnings.join(' ');
-			notice.hidden = !warnings.length;
-		</script>
-	</body>
-</html>
+	const warnings = [];
+	const days = ageInDays(JSON.parse(list.dataset.modified ?? '[]'), Date.now());
+	if (days > STALE_AFTER) {
+		warnings.push(`El archivo más reciente del SAT en esta página es de hace ${days} días. Puede que el SAT ya haya cambiado las listas: confirma en su página antes de decidir.`);
+	}
+	const read = list.dataset.dof ?? '';
+	if (ageInDays([`${read}T00:00:00-06:00`], Date.now()) > DOF_STALE_AFTER) {
+		warnings.push(`Del 49 Bis, el Diario Oficial está leído hasta el ${dateText(read)}, ${ago(read, Date.now())}: un aviso posterior no aparece aquí.`);
+	}
+	notice.textContent = warnings.join(' ');
+	notice.hidden = !warnings.length;
+</script>

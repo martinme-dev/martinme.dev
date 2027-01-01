@@ -1,8 +1,8 @@
 ---
 title: 'The Neurochemical Illusion: AI makes thinking feel like building'
 description: 'AI sessions can feel like progress even when nothing changed. What the research says about that feeling, and a one-question test to tell whether a session counted.'
-pubDate: 'Apr 12 2026'
-updatedDate: 'Oct 15 2026'
+pubDate: '2026-04-12'
+updatedDate: '2026-10-15'
 ---
 
 In April I published an essay arguing that working with AI makes you feel like you built something when you only drew a map. The fix: end every session with a *receipt of action*, one real thing done, now.

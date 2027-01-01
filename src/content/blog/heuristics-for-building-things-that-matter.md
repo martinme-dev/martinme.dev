@@ -1,8 +1,8 @@
 ---
 title: 'Ideas worth carrying'
 description: 'Ten ideas I keep coming back to, about building, deciding, and learning. Short enough to re-read when I need them.'
-pubDate: 'Mar 14 2026'
-updatedDate: 'Oct 15 2026'
+pubDate: '2026-03-14'
+updatedDate: '2026-10-15'
 ---
 
 These are not rules. They're heuristics: patterns that help me build better, think clearer, and waste less time. Some came from books, some from mentors, some from mistakes, and some from conversations with minds very different from my own. I keep them short because I re-read them under pressure, and long lists don't survive pressure.

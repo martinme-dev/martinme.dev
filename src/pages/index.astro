@@ -1,35 +1,38 @@
 ---
-import { getCollection } from 'astro:content';
 import BaseHead from '../components/BaseHead.astro';
-import Footer from '../components/Footer.astro';
-import Header from '../components/Header.astro';
+import Footer from '../components/HomeFooter.astro';
+import Header from '../components/HomeHeader.astro';
 import { SITE_DESCRIPTION, SITE_TITLE } from '../consts';
+import { directory, sat, tenders } from '../navigation';
+import { writings } from '../writings';
+import '../styles/home.css';
 
-const allPosts = (await getCollection('blog'))
-	.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
-// Essay numbers count up in publication order, so #01 is always the first essay.
-const posts = allPosts.slice(0, 5).map((post, i) => ({
-	post,
-	number: String(allPosts.length - i).padStart(2, '0'),
-	isoDate: post.data.pubDate.toISOString().slice(0, 10),
-}));
-
+// One entry per project. Keep both earlier map bookmarks on the Maps entry.
 const projects = [
-	{ href: '/cartogram', title: 'Mexico Population Cartogram', meta: 'interactive map' },
-	{ href: '/monterrey/', title: 'Monterrey, by its people', meta: 'city cartogram' },
-	{ href: '/listas-sat/', title: 'Revisa RFC en las listas del SAT', lang: 'es', meta: 'tax-id check · in spanish' },
-	{ href: '/writings/how-i-deployed-martinme-dev/', title: 'This site', meta: 'aws · $0.51/month' },
+	{ id: 'explore', titleId: 'map-title', href: directory.en + '#maps', title: 'Maps', meta: 'mexico · monterrey' },
+	{ href: tenders, title: 'Licitaciones públicas', lang: 'es', meta: 'public tenders · in spanish' },
+	{ href: sat, title: 'Listas del SAT', lang: 'es', meta: 'tax-id check · in spanish' },
+	{ href: '/writings/', title: 'Writings', meta: `${(await writings()).length} essays` },
+	{ href: '/about/#site', title: 'This site', meta: 'astro · aws · opentofu' },
 ];
 ---
 
 <!doctype html>
 <html lang="en">
 	<head>
-		<BaseHead title={SITE_TITLE} description={SITE_DESCRIPTION} keywords="Martin Morales, data engineer, AWS, Monterrey Mexico, cloud architecture, data visualization, cartogram, Terraform, OIDC" />
+		<BaseHead
+			title={SITE_TITLE}
+			description={SITE_DESCRIPTION}
+			keywords="Martin Morales, data engineer, AWS, Monterrey Mexico, cloud architecture, data visualization, cartogram, OpenTofu, OIDC"
+			image={new URL('/martinme.png', Astro.site)}
+			imageAlt="Martin M. E. · Data engineer in Monterrey, Mexico · martinme.dev"
+		/>
+		<link rel="alternate" type="text/plain" href="/llms.txt" title="Plain text guide to the site" />
 		<style>
 			.home {
 				--mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
 				max-width: 40em;
+				container-type: inline-size;
 				margin: 0 auto;
 				padding: 2.5em 0 1.5em;
 			}
@@ -44,7 +47,7 @@ const projects = [
 				font-family: var(--mono);
 				font-size: 0.7em;
 				letter-spacing: 0.04em;
-				color: rgba(255, 255, 255, 0.55);
+				color: var(--muted);
 				margin: 1em 0 0;
 			}
 			.hero .role .sep {
@@ -68,12 +71,14 @@ const projects = [
 			.section-head {
 				display: flex;
 				justify-content: space-between;
+				flex-wrap: wrap;
+				gap: 0.25em 1em;
 				align-items: baseline;
 				font-family: var(--mono);
 				font-size: 0.68em;
 				letter-spacing: 0.12em;
 				text-transform: uppercase;
-				color: rgba(255, 255, 255, 0.5);
+				color: var(--muted);
 				padding-bottom: 0.8em;
 				border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 			}
@@ -97,7 +102,7 @@ const projects = [
 			}
 			.entries a {
 				display: grid;
-				grid-template-columns: 2.4em 1fr auto;
+				grid-template-columns: 2.4em minmax(0, 1fr) auto;
 				gap: 1em;
 				align-items: baseline;
 				padding: 0.85em 0;
@@ -108,7 +113,7 @@ const projects = [
 			.entries .meta {
 				font-family: var(--mono);
 				font-size: 0.68em;
-				color: rgba(255, 255, 255, 0.38);
+				color: var(--muted);
 				transition: color 0.15s ease;
 			}
 			.entries .title {
@@ -116,7 +121,8 @@ const projects = [
 				transition: color 0.15s ease;
 			}
 			.entries a:hover .title,
-			.entries a:hover .idx {
+			.entries a:hover .idx,
+			.entries a:focus-visible .title {
 				color: var(--accent);
 			}
 			@media (max-width: 720px) {
@@ -124,70 +130,64 @@ const projects = [
 					padding-top: 1em;
 				}
 				.hero h1 {
-					font-size: 2.3em;
+					font-size: min(2.3em, 24cqi);
 				}
 				.manifesto {
 					font-size: 1.25em;
 				}
+			}
+			@container (max-width: 30em) {
 				.entries a {
-					grid-template-columns: 2em 1fr;
+					grid-template-columns: min(2em, 10cqi) minmax(0, 1fr);
+					column-gap: min(1em, 5cqi);
 					row-gap: 0.2em;
 				}
 				.entries .meta {
 					grid-column: 2;
 				}
 			}
+			@container (max-width: 18em) {
+				.hero .role .sep { margin-inline: 0.35em; }
+			}
+			@container (max-width: 16.5em) {
+				.city { display: block; }
+				.city .sep { display: none; }
+			}
+			@container (max-width: 10em) {
+				.hero .role .sep { display: none; }
+				.role .job { display: block; }
+			}
 		</style>
 	</head>
 	<body>
 		<Header />
-		<main>
+		<main id="content">
 			<div class="glass-card">
 				<div class="home">
 					<div class="hero">
 						<h1>Martin M. E.</h1>
-						<p class="role">data engineer<span class="sep">·</span>builder<span class="sep">·</span>monterrey, mx</p>
+						<p class="role"><span class="job">data engineer</span><span class="sep">·</span>builder<span class="city" id="location"><span class="sep">·</span>monterrey, mx</span></p>
 						<p class="manifesto">Technology is a vehicle. Where it goes matters more than how fast it moves.</p>
 						<p class="intro">
 							Hello! I build cloud infrastructure and data systems on AWS at
 							<a href="https://caylent.com" target="_blank" rel="noopener noreferrer">Caylent</a>.
 							I care about the welfare of all beings, and about whether the things we build make
-							the world better or just faster. <a href="/about">More about me →</a>
+							the world better or just faster. <a href="/about/">More about me →</a>
 						</p>
 					</div>
 
 					<section>
 						<div class="section-head">
-							<h2>Writings</h2>
-							<a href="/writings">all writings →</a>
-						</div>
-						<ul class="entries">
-							{
-								posts.map(({ post, number, isoDate }) => (
-									<li>
-										<a href={`/writings/${post.id}/`}>
-											<span class="idx">{number}</span>
-											<span class="title">{post.data.title}</span>
-											<time class="meta" datetime={isoDate}>{isoDate}</time>
-										</a>
-									</li>
-								))
-							}
-						</ul>
-					</section>
-
-					<section>
-						<div class="section-head">
 							<h2>Projects</h2>
-							<a href="/projects">all projects →</a>
+							<a href={directory.es} lang="es" hreflang="es" aria-label="Proyectos en español">en español →</a>
 						</div>
 						<ul class="entries">
 							{
 								projects.map((project) => (
 									<li>
-										<a href={project.href}>
-											<span class="idx">→</span>
-											<span class="title" lang={project.lang}>{project.title}</span>
+										<a id={project.id} href={project.href} hreflang={project.lang}>
+											<span class="idx" aria-hidden="true">→</span>
+											<span class="title" id={project.titleId} lang={project.lang}>{project.title}</span>
 											<span class="meta">{project.meta}</span>
 										</a>
 									</li>

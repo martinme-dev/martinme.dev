@@ -1,0 +1,458 @@
+---
+import { language, monterrey } from '../navigation';
+import { count, housingTable, percent } from '../empty-homes';
+import summary from '../assets/monterrey/empty-homes.json';
+
+const lang = language(Astro.url.pathname);
+const es = lang === 'es';
+const { metro, state } = summary;
+const rows = housingTable(summary);
+const most = rows[0];
+const highest = rows.find((m) => m.shareRank === 0)!;
+const pair = [most, highest];
+const maximum = Math.max(...pair.map((m) => m.homes));
+---
+
+<section class="comparison" aria-labelledby="municipios" data-order="count">
+	<p class="imprint print-only">
+		<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
+			<path fill="#ac5514" d="M12 0 Q13 11 24 12 Q13 13 12 24 Q11 13 0 12 Q11 11 12 0Z" />
+		</svg>
+		martinme.dev
+		<span>{es ? 'Zona metropolitana de Monterrey · Marzo de 2020' : 'Metro Monterrey · March 2020'}</span>
+	</p>
+	<div id="porcentaje">
+		<h2 id="municipios">{es ? '¿Dónde había más viviendas deshabitadas?' : 'Where were there more empty homes?'}</h2>
+	</div>
+	<p class="context">
+		{es
+			? 'Zona metropolitana de Monterrey · Censo 2020'
+			: 'Metro Monterrey · 2020 census'}
+	</p>
+	<div class="actions">
+		<div id="order" role="group" aria-label={es ? 'Ordenar de mayor a menor' : 'Sort from highest to lowest'} hidden>
+			<button type="button" data-by="count" aria-pressed="true">{es ? 'Por cantidad' : 'By count'}</button>
+			<button type="button" data-by="share" aria-pressed="false">{es ? 'Por porcentaje' : 'By share'}</button>
+		</div>
+		<button id="copy-link" type="button" aria-live="polite" hidden>{es ? 'Copiar enlace' : 'Copy link'}</button>
+	</div>
+	<figure>
+		<figcaption>
+			{es ? (
+				<><strong>{most.name}</strong> tuvo la mayor cantidad. <strong>{highest.name}</strong> registró el mayor porcentaje.</>
+			) : (
+				<><strong>{most.name}</strong> had the most empty homes. In <strong>{highest.name}</strong>, the share was highest.</>
+			)}
+		</figcaption>
+		{pair.map((row) => (
+			<div class="example">
+				<div class="pair">
+					<strong>{row.name}</strong>
+					<span class="quantities">
+						<span class="fraction"><span class="count">{count(row.empty)}</span> {es ? 'de' : 'of'} {count(row.homes)}</span>
+						<span class="share">{percent(row.share)}</span>
+					</span>
+				</div>
+				<div class="bar" aria-hidden="true" style={`--total:${100 * row.homes / maximum}%;--part:${100 * row.empty / row.homes}%`}></div>
+			</div>
+		))}
+		<p class="key">
+			<span class="sample" aria-hidden="true"></span>
+			{es ? 'Deshabitadas' : 'Empty homes'}
+			<span class="by-count">{es ? 'La barra completa representa todas las viviendas.' : 'A full bar shows all private homes.'}</span>
+			<span class="by-share">{es ? 'Cada barra representa el 100% de las viviendas de ese municipio.' : 'Each bar represents 100% of that municipio’s homes.'}</span>
+		</p>
+	</figure>
+	<p class="sr-only" id="sorted" role="status"></p>
+	<p class="scope">
+		{es
+			? `Los ${metro.municipios} municipios incluyen viviendas urbanas y rurales. Elige uno para ver sus áreas urbanas en el cartograma.`
+			: `The ${metro.municipios} municipios include both urban and rural homes. Choose one to see its urban tracts on the cartogram.`}
+	</p>
+	<div class="table-wrap" tabindex="0" role="region" aria-labelledby="municipios">
+		<table>
+			<caption class="sr-only">
+				{es ? 'Viviendas particulares y deshabitadas por municipio, Censo 2020' : 'Private and uninhabited homes by municipio, 2020 census'}
+			</caption>
+			<thead>
+				<tr>
+					<th scope="col">Municipio</th>
+					<th scope="col"><span class="long">{es ? 'Viviendas particulares' : 'Private homes'}</span><span class="short">Total</span></th>
+					<th scope="col" id="count-header" aria-sort="descending">{es ? 'Deshabitadas' : 'Empty'}</th>
+					<th scope="col" id="share-header"><span class="sr-only">{es ? 'Porcentaje de viviendas deshabitadas' : 'Share of empty homes'}</span><span class="print-only" aria-hidden="true">{es ? 'Porcentaje' : 'Share'}</span><span aria-hidden="true">%</span></th>
+				</tr>
+			</thead>
+			<tbody>
+				{rows.map((m, i) => (
+					<tr data-count={i} data-share={m.shareRank}
+						style={`--count:${m.empty / most.empty};--rate:${m.empty * highest.homes / (m.homes * highest.empty)}`}>
+						<th scope="row" data-name={m.name}><a href={`${monterrey[lang]}?m=${m.id}`}>{m.name}</a></th>
+						<td>{count(m.homes)}</td><td>{count(m.empty)}</td><td>{percent(m.share)}</td>
+					</tr>
+				))}
+			</tbody>
+			<tfoot>
+				<tr><th scope="row">{es ? 'Zona metropolitana' : 'Metro area'}</th><td>{count(metro.homes)}</td><td>{count(metro.empty)}</td><td>{percent(metro.share)}</td></tr>
+				<tr class="state"><th scope="row">{es ? 'Todo Nuevo León' : 'Nuevo León state'}</th><td>{count(state.homes)}</td><td>{count(state.empty)}</td><td>{percent(state.share)}</td></tr>
+			</tfoot>
+		</table>
+	</div>
+	<div class="table-actions">
+		<a class="data-link" href="#datos">{es ? 'Ver fuentes y descargar las dos tablas' : 'See sources and download both tables'}</a>
+		<button type="button" id="sheet" hidden>{es ? 'Imprimir tabla' : 'Print table'}</button>
+	</div>
+	<p class="sheet-note print-only">
+		{es
+			? 'Cada columna de barras va de cero a su valor municipal más alto. El porcentaje divide las deshabitadas entre todas las viviendas particulares del municipio, incluidas las rurales y las de uso temporal. El censo no permite distinguir las viviendas abandonadas.'
+			: 'Bars run from zero to the largest municipal value in each column. The share divides empty homes by all private homes in the municipio, including rural and temporary-use homes. The census cannot tell us which homes were abandoned.'}
+	</p>
+	<p class="sheet-source print-only">
+		{es ? 'Fuente' : 'Source'} · INEGI, <a href="https://www.inegi.org.mx/programas/ccpv/2020/" lang="es">Censo de Población y Vivienda 2020</a> (ITER).
+		{es ? ' Delimitación metropolitana de 2015.' : ' 2015 metro boundary.'}
+	</p>
+</section>
+
+<script>
+	import { copyLink, saveHousingView, syncHousingLanguage } from '../map-links';
+
+	syncHousingLanguage();
+
+	const comparison = document.querySelector<HTMLElement>('.comparison')!;
+	const order = document.getElementById('order')!;
+	const choices = order.querySelectorAll('button');
+	const body = document.querySelector<HTMLTableSectionElement>('.table-wrap tbody')!;
+	const rows = Array.from(body.rows);
+	const copy = document.getElementById('copy-link')!;
+	const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')!.href;
+	const es = document.documentElement.lang === 'es';
+
+	// Both fragments are real destinations. A saved answer must open on the same question.
+	function show(by: 'count' | 'share') {
+		comparison.dataset.order = by;
+		copy.dataset.fragment = by === 'share' ? '#porcentaje' : '#municipios';
+		for (const choice of choices) {
+			const active = choice.dataset.by === by;
+			choice.setAttribute('aria-pressed', String(active));
+			const heading = document.getElementById(choice.dataset.by + '-header')!;
+			if (active) heading.setAttribute('aria-sort', 'descending');
+			else heading.removeAttribute('aria-sort');
+		}
+		rows.sort((a, b) => Number(a.dataset[by]) - Number(b.dataset[by]));
+		body.append(...rows);
+		const winner = rows[0].cells[0].textContent;
+		const label = order.querySelector('[aria-pressed="true"]')!.textContent;
+		document.getElementById('sorted')!.textContent = es
+			? label + ', de mayor a menor. Primero, ' + winner + '.'
+			: label + ', highest to lowest. First, ' + winner + '.';
+	}
+
+	for (const button of choices) {
+		button.addEventListener('click', () => {
+			show(button.dataset.by === 'share' ? 'share' : 'count');
+			saveHousingView(copy.dataset.fragment!);
+		});
+	}
+	copyLink(copy, () => canonical + copy.dataset.fragment);
+	show(location.hash === '#porcentaje' ? 'share' : 'count');
+	window.addEventListener('hashchange', () => {
+		syncHousingLanguage();
+		if (location.hash === '#porcentaje') show('share');
+		if (location.hash === '#municipios') show('count');
+	});
+	const sheet = document.getElementById('sheet')!;
+	sheet.addEventListener('click', () => {
+		document.body.classList.add('print-table');
+		window.print();
+	});
+	window.addEventListener('afterprint', () => document.body.classList.remove('print-table'));
+	order.hidden = copy.hidden = sheet.hidden = false;
+</script>
+
+<style>
+	.comparison {
+		--empty: #ffcf80;
+		container-type: inline-size;
+		margin-block: 1.8em 2.25em;
+		padding-top: 1.8em;
+		border-top: 1px solid var(--line);
+	}
+	#municipios, #porcentaje { scroll-margin-top: 0.5rem; }
+	h2 {
+		font-size: clamp(1.55rem, 3.3vw, 2.15rem);
+		font-weight: 500;
+		letter-spacing: -0.018em;
+		text-wrap: pretty;
+	}
+	.context, .scope, .key, .data-link {
+		font-size: 0.87em;
+		color: var(--secondary);
+		line-height: 1.4;
+		margin: 0;
+		text-wrap: pretty;
+	}
+	.actions, #order:not([hidden]), .pair {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+	}
+	.actions, .pair { justify-content: space-between; column-gap: 0.65em; }
+	.actions { margin: 1.1rem 0; }
+	.actions:has(#order[hidden]) { display: none; }
+	button {
+		font: 500 1rem/1.25 'MMe Serif', Georgia, serif;
+		background: #111a29;
+		border: 1px solid #53667f;
+		color: var(--paper);
+		cursor: pointer;
+		min-height: 44px;
+		padding: 0.45em 0.8em;
+		border-radius: 0.25rem 0 0 0.25rem;
+	}
+	button + button { border-radius: 0 0.25rem 0.25rem 0; margin-left: -1px; }
+	button[aria-pressed="true"] {
+		position: relative;
+		background: #282318;
+		color: var(--honey);
+		border-color: var(--honey);
+	}
+	button:is(:hover, :focus-visible) { color: var(--accent-light); z-index: 1; }
+	#copy-link, .data-link {
+		background: transparent;
+		color: var(--accent);
+		border: none;
+		padding: 0;
+		font-size: 0.88em;
+		text-decoration: underline;
+		text-underline-offset: 0.18em;
+	}
+	.data-link { display: inline-block; margin-top: 0.8em; }
+	figure { margin: 1em 0; }
+	figcaption { line-height: 1.45; text-wrap: pretty; }
+	.example { margin: 0.95em 0; }
+	.pair { font-size: 0.98em; }
+	.quantities { font-variant-numeric: tabular-nums; font-size: 0.9em; color: var(--secondary); }
+	.fraction { white-space: nowrap; }
+	.share { display: inline-block; min-width: 4em; text-align: right; }
+	/* One scale for counts. Normalizing the two totals reveals the fractions. */
+	.bar {
+		width: var(--total);
+		height: 0.8rem;
+		background: #526986;
+		border-radius: 1px;
+		margin-top: 0.35rem;
+		transition: width 450ms ease-in-out;
+	}
+	.bar::before { content: ''; display: block; height: 100%; width: var(--part); background: var(--empty); }
+	[data-order="share"] .bar { width: 100%; }
+	[data-order="count"] .count, [data-order="share"] .share { color: var(--empty); font-weight: 650; }
+	[data-order="count"] .by-share, [data-order="share"] .by-count { display: none; }
+	.key { margin-top: 0.75em; font-size: 0.82em; }
+	.sample { display: inline-block; width: 0.82em; height: 0.82em; margin-right: 0.25em; background: var(--empty); }
+	.key span:not(.sample)::before { content: ' · '; }
+	.scope { padding-top: 1em; border-top: 1px solid var(--line); }
+	@media (max-width: 520px) {
+		.table-wrap { width: calc(100% + 0.7rem); margin-inline: -0.35rem; }
+		button { padding-inline: 0.55em; font-size: 0.95rem; }
+		.actions { margin: 0.75em 0; }
+		.pair { font-size: 0.95em; }
+	}
+	@media (max-width: 370px) {
+		.pair { display: grid; grid-template-columns: minmax(0, 1fr); }
+		.quantities { display: flex; flex-wrap: wrap; gap: 0 0.65em; }
+		.share { min-width: 0; }
+	}
+	@container (max-width: 15rem) {
+		h2 { font-size: 1.32rem; }
+		.quantities { display: flex; flex-wrap: wrap; gap: 0 0.65em; }
+		.share { min-width: 0; }
+		#order { gap: 0.25rem; }
+		#order button { width: 100%; margin: 0; border-radius: 0.2rem; }
+	}
+	@media (forced-colors: active) {
+		.bar { background: CanvasText; forced-color-adjust: none; }
+		.bar::before, .sample { background: Highlight; forced-color-adjust: none; }
+		button[aria-pressed="true"] { text-decoration: underline; }
+	}
+	.table-wrap {
+		position: relative;
+		margin-top: 0.7rem;
+		overflow-x: auto;
+	}
+	.table-wrap:focus-visible {
+		outline: 2px solid var(--accent);
+	}
+	table {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: 0.85em;
+	}
+	th,
+	td {
+		padding: 0.35em 0.6em;
+		border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+		text-align: right;
+		color: rgba(255, 255, 255, 0.8);
+		font-weight: normal;
+		font-variant-numeric: tabular-nums;
+	}
+	th:first-child,
+	td:first-child {
+		text-align: left;
+	}
+	thead th { color: var(--soft); }
+	thead [aria-sort="descending"] { color: var(--honey); }
+	tbody th a { display: block; padding-block: 0.38em; }
+	tbody tr:is(:focus-within, :hover) { background: #17314866; }
+	table:has(#count-header[aria-sort="descending"]) tbody td:nth-child(3),
+	table:has(#share-header[aria-sort="descending"]) tbody td:nth-child(4) {
+		color: var(--paper);
+		background: #ffda8e0e;
+		font-weight: 650;
+	}
+	.short { display: none; }
+	tbody th,
+	tfoot th {
+		background: none;
+	}
+	tfoot th,
+	tfoot td {
+		color: var(--accent);
+	}
+	tfoot .state th,
+	tfoot .state td {
+		color: var(--soft);
+		border-bottom: none;
+	}
+	@media (max-width: 720px) {
+		/* Four columns have to fit a phone: the last two are the ones people came for. */
+		table {
+			font-size: clamp(0.795rem, 3.6vw, 0.965rem);
+			line-height: 1.3;
+			min-width: 18.5rem;
+		}
+		tbody th a { padding-block: 0.66em; }
+		.long { display: none; }
+		.short { display: inline; }
+		thead th, td { white-space: nowrap; }
+		th,
+		td {
+			padding: 0.35em 0.25em;
+		}
+	}
+
+	/* The explicit print button uses the existing rows in their current order.
+	   Normal browser printing keeps the rest of the article. */
+	.print-only { display: none; }
+	#sheet {
+		border: 0;
+		background: none;
+		font: inherit;
+		font-size: 0.88em;
+		color: var(--accent);
+		min-height: 44px;
+		padding: 0;
+		text-decoration: underline;
+		text-underline-offset: 0.18em;
+		cursor: pointer;
+	}
+	.table-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1.2em; }
+
+	@media print {
+		#sheet { display: none; }
+		:global(html:has(body.print-table)) { page: housing; }
+		@page housing { margin: 13mm 15mm; }
+		:global(body.print-table) {
+			display: block;
+			background: white;
+			min-height: auto;
+			color-scheme: light;
+			--paper: #122e40;
+			--secondary: #425767;
+			--line: #c9d5da;
+			--honey: #874209;
+			color: var(--paper);
+			font: 11pt/1.3 'MMe Serif', Georgia, serif;
+			-webkit-print-color-adjust: exact;
+			print-color-adjust: exact;
+		}
+		:global(body.print-table::before), :global(body.print-table header), :global(body.print-table footer),
+		:global(body.print-table #mapa), :global(body.print-table .prose), :global(body.print-table .tooltip),
+		:global(body.print-table aside), :global(body.print-table .comparison) :is(.actions, .scope, .table-actions, .example, .key, th a) {
+			display: none;
+		}
+		:global(body.print-table :is(main, article, .comparison)) {
+			border: 0;
+			padding: 0;
+			width: 100%;
+			max-width: none;
+			margin: 0;
+		}
+		:global(body.print-table) .print-only { display: block; }
+		:global(body.print-table) .imprint {
+			display: flex;
+			align-items: center;
+			gap: 6pt;
+			font: 600 10.5pt 'MMe Serif', Georgia, serif;
+			border-bottom: 0.9pt solid var(--paper);
+			margin: 0 0 14pt;
+			padding-bottom: 6pt;
+		}
+		.imprint span { margin-left: auto; font-weight: 450; color: var(--secondary); }
+		:global(body.print-table) h2 { font-size: 22pt; letter-spacing: -0.03em; margin: 0; }
+		:global(body.print-table) .context { display: none; }
+		:global(body.print-table) figure { margin: 7pt 0 12pt; }
+		:global(body.print-table) figcaption { font-size: 11.5pt; }
+		:global(body.print-table) figcaption strong { color: var(--honey); }
+		:global(body.print-table) .table-wrap { position: static; margin: 0; overflow: visible; width: 100%; }
+		:global(body.print-table) table { line-height: 1.22; width: 100%; min-width: 0; font-size: 1em; }
+		:global(body.print-table) table :is(th, td) {
+			font-size: 11pt;
+			padding: 4.8pt 4pt;
+			background: none;
+			color: var(--paper);
+			font-weight: 400;
+			border: none;
+			border-bottom: 0.5pt solid var(--line);
+		}
+		:global(body.print-table) .short { display: none; }
+		:global(body.print-table) .long { display: inline; }
+		:global(body.print-table) #share-header span:last-child { display: none; }
+		:global(body.print-table) tbody th::before { content: attr(data-name); }
+		:global(body.print-table) table thead th {
+			background: #e9eff1;
+			font-size: 10.4pt;
+			font-weight: 600;
+			padding-block: 5pt;
+			border-block: 0.9pt solid #6e8796;
+		}
+		:global(body.print-table) th[aria-sort="descending"] { text-decoration: underline; text-underline-offset: 2pt; }
+		:global(body.print-table) tbody td:nth-child(n+3) {
+			position: relative;
+			width: 24%;
+			font-weight: 500;
+			background: none;
+			color: var(--paper);
+		}
+		:global(body.print-table) tbody td:nth-child(n+3)::before {
+			content: '';
+			position: absolute;
+			left: 4pt;
+			top: 50%;
+			transform: translateY(-50%);
+			border-top: 4pt solid #254f68;
+			width: calc(55% * var(--count));
+		}
+		:global(body.print-table) tbody td:nth-child(4)::before {
+			border-color: #a0551b;
+			width: calc(55% * var(--rate));
+		}
+		:global(body.print-table) table tfoot tr:first-child :is(th,td) {
+			background: #e9eff1;
+			border-top: 1pt solid #617787;
+			font-weight: 650;
+		}
+		:global(body.print-table) .sheet-note { margin: 12pt 0 0; font-size: 10.7pt; color: var(--secondary); }
+		:global(body.print-table) .sheet-source { font-size: 10pt; border-top: 0.75pt solid var(--line); margin: 9pt 0 0; padding-top: 6pt; }
+		:global(body.print-table) .sheet-source a { color: inherit; }
+	}
+</style>

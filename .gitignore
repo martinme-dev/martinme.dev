@@ -149,6 +149,7 @@ vite.config.ts.timestamp-*
 
 # Astro
 dist/
+.astro/
 
 # Environment
 .env
@@ -179,4 +180,5 @@ CLAUDE.md
 
 # Scripts (local pre-computation, venvs)
 scripts/.venv/
-scripts/__pycache__/
+**/__pycache__/
+*.pyc

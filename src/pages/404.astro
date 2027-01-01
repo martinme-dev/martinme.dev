@@ -1,34 +1,26 @@
 ---
-import BaseHead from '../components/BaseHead.astro';
-import Footer from '../components/Footer.astro';
-import Header from '../components/Header.astro';
+import Page from '../layouts/Page.astro';
+import { directory } from '../navigation';
 ---
 
-<!doctype html>
-<html lang="en">
-	<head>
-		<BaseHead title="404 - Page not found" description="This page doesn't exist." />
-	</head>
-	<body>
-		<Header />
-		<main>
-			<div class="container glass-card">
-				<h1>404</h1>
-				<p>This page doesn't exist. Maybe it used to, maybe it never did.</p>
-				<p><a href="/">Go home</a> or <a href="/writings">read the writings</a>.</p>
-			</div>
-		</main>
-		<Footer />
-		<style>
-			.container {
-				text-align: center;
-				padding: 4em 2em;
-			}
-			h1 {
-				font-size: 6em;
-				color: var(--accent);
-				margin-bottom: 0;
-			}
-		</style>
-	</body>
-</html>
+<Page title="Page not found · martinme.dev" description="Find the maps, public data tools and essays." noindex>
+	<section class="prose">
+		<p>404</p>
+		<h1>Page not found</h1>
+		<p>The address may have changed. You can <a href="/">go home</a> or pick up here.</p>
+		<ul>
+			<li><a href={directory.en}>Maps and public data</a></li>
+			<li lang="es"><a href={directory.es}>Mapas y datos públicos en español</a></li>
+			<li><a href="/writings/">Writings</a></li>
+		</ul>
+	</section>
+</Page>
+
+<style>
+	section { padding-block: 6svh; }
+	section > p:first-child { color: var(--honey); margin-bottom: 0.6em; }
+	h1 { margin-top: 0; }
+	ul { list-style: none; padding: 0; }
+	li { margin: 0; }
+	a { display: inline-block; padding-block: 0.35em; }
+</style>

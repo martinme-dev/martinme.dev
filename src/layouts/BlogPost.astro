@@ -1,167 +1,65 @@
 ---
 import type { CollectionEntry } from 'astro:content';
 import type { MarkdownHeading } from 'astro';
-import BaseHead from '../components/BaseHead.astro';
-import Footer from '../components/Footer.astro';
 import FormattedDate from '../components/FormattedDate.astro';
-import Header from '../components/Header.astro';
+import Page from './Page.astro';
 
-type Props = CollectionEntry<'blog'>['data'] & {
-	headings?: MarkdownHeading[];
-};
-
-const { title, description, pubDate, updatedDate, headings = [] } = Astro.props;
-const tocHeadings = headings.filter((h) => h.depth <= 2);
+type Props = CollectionEntry<'blog'>['data'] & { headings: MarkdownHeading[] };
+const { title, description, pubDate, updatedDate, headings } = Astro.props;
+const sections = headings.filter((h) => h.depth === 2);
 ---
 
-<html lang="en">
-	<head>
-		<BaseHead title={title} description={description} />
-		<style>
-			.prose {
-				width: 100%;
-				max-width: 100%;
-				margin: auto;
-				padding: 1em 0;
-			}
-			.title {
-				margin-bottom: 0.5em;
-				padding: 0.5em 0;
-				text-align: center;
-				line-height: 1;
-			}
-			.title h1 {
-				margin: 0 0 0.5em 0;
-			}
-			.date {
-				margin-bottom: 0.5em;
-				color: rgba(255, 255, 255, 0.45);
-			}
-			.last-updated-on {
-				font-style: italic;
-			}
-			.prose :global(p),
-			.prose :global(li) {
-				color: #f0f0f0;
-			}
+<Page title={title} description={description} article={{ pubDate, updatedDate }}>
+	<article class="prose">
+		<header>
+			<p>
+				<FormattedDate date={pubDate} />
+				{updatedDate && <span> · Updated <FormattedDate date={updatedDate} /></span>}
+			</p>
+			<h1>{title}</h1>
+		</header>
+		{sections.length > 3 && (
+			<details>
+				<summary>Contents</summary>
+				<nav aria-label="Contents">
+					<ol>
+						{sections.map((h) => <li><a href={`#${h.slug}`}>{h.text}</a></li>)}
+					</ol>
+				</nav>
+			</details>
+		)}
+		<slot />
+		<nav class="after" aria-label="After this essay">
+			<a href="/writings/">← All writings</a>
+			<a href="#top">Back to top ↑</a>
+		</nav>
+	</article>
+</Page>
 
-			/* Table of Contents */
-			.toc {
-				float: left;
-				margin: 0 1.5em 1em 0;
-				padding: 1em 1.25em;
-				background: rgba(255, 255, 255, 0.03);
-				border: 1px solid rgba(255, 255, 255, 0.08);
-				border-radius: 6px;
-				max-width: 45%;
-			}
-			@media (max-width: 720px) {
-				.toc {
-					float: none;
-					max-width: 100%;
-					margin: 0 0 1em 0;
-				}
-			}
-			.toc-title {
-				font-size: 0.8em;
-				font-weight: 600;
-				font-variant: small-caps;
-				letter-spacing: 0.08em;
-				color: rgba(255, 255, 255, 0.5);
-				margin: 0 0 0.6em 0;
-			}
-			.toc ol {
-				margin: 0;
-				padding: 0 0 0 1.25em;
-				list-style: decimal;
-			}
-			.toc li {
-				margin: 0.2em 0;
-				font-size: 0.88em;
-				line-height: 1.4;
-			}
-			.toc a {
-				color: rgba(255, 255, 255, 0.7);
-				text-decoration: none;
-			}
-			.toc a:hover {
-				color: var(--accent);
-			}
-
-			/* Section spacing */
-			.prose :global(h2) {
-				margin-top: 2.5em;
-				padding-top: 1.5em;
-				border-top: 1px dotted rgba(255, 255, 255, 0.1);
-			}
-			.prose :global(h3) {
-				margin-top: 1.8em;
-			}
-
-			/* Back to top */
-			.back-to-top {
-				position: fixed;
-				bottom: 2em;
-				right: 2em;
-				width: 2em;
-				height: 2em;
-				display: flex;
-				align-items: center;
-				justify-content: center;
-				background: rgba(10, 15, 30, 0.8);
-				border: 1px solid rgba(255, 255, 255, 0.15);
-				border-radius: 4px;
-				color: rgba(255, 255, 255, 0.5);
-				text-decoration: none;
-				font-size: 1.1em;
-				-webkit-backdrop-filter: blur(8px);
-				backdrop-filter: blur(8px);
-				transition: color 0.15s ease, border-color 0.15s ease;
-				z-index: 100;
-			}
-			.back-to-top:hover {
-				color: var(--accent);
-				border-color: var(--accent);
-			}
-		</style>
-	</head>
-
-	<body>
-		<Header />
-		<main id="top">
-			<article class="glass-card">
-				<div class="prose">
-					<div class="title">
-						<div class="date">
-							<FormattedDate date={pubDate} />
-							{
-								updatedDate && (
-									<div class="last-updated-on">
-										Last updated on <FormattedDate date={updatedDate} />
-									</div>
-								)
-							}
-						</div>
-						<h1>{title}</h1>
-						<hr />
-					</div>
-					{tocHeadings.length > 3 && (
-						<nav class="toc">
-							<p class="toc-title">Contents</p>
-							<ol>
-								{tocHeadings.map((h) => (
-									<li>
-										<a href={`#${h.slug}`}>{h.text}</a>
-									</li>
-								))}
-							</ol>
-						</nav>
-					)}
-					<slot />
-				</div>
-			</article>
-		</main>
-		<a href="#top" class="back-to-top" aria-label="Back to top">&uarr;</a>
-		<Footer />
-	</body>
-</html>
+<style>
+	header { margin-bottom: 1.6em; }
+	header p {
+		color: var(--secondary);
+		font-size: 0.88em;
+		margin-bottom: 0.7em;
+	}
+	h1 { margin: 0; font-size: clamp(2.1rem, 4vw, 3.15rem); }
+	details, .after {
+		border-top: 1px solid var(--line);
+		font-size: 0.9em;
+	}
+	details {
+		border-bottom: 1px solid var(--line);
+		margin-bottom: 1.6em;
+	}
+	summary { color: var(--honey); padding: 0.7em 0; cursor: pointer; }
+	.after {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 1em;
+		justify-content: space-between;
+		margin-top: 3em;
+		padding-top: 1em;
+	}
+	.after a { padding-block: 0.5em; }
+</style>

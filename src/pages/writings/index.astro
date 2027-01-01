@@ -1,90 +1,65 @@
 ---
-import { getCollection } from 'astro:content';
-import BaseHead from '../../components/BaseHead.astro';
-import Footer from '../../components/Footer.astro';
 import FormattedDate from '../../components/FormattedDate.astro';
-import Header from '../../components/Header.astro';
-import { SITE_DESCRIPTION, SITE_TITLE } from '../../consts';
+import Page from '../../layouts/Page.astro';
+import { SITE_TITLE } from '../../consts';
+import { writings } from '../../writings';
 
-const posts = (await getCollection('blog')).sort(
-	(a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf(),
-);
+const posts = await writings();
 ---
 
-<!doctype html>
-<html lang="en">
-	<head>
-		<BaseHead title={`Writings - ${SITE_TITLE}`} description={SITE_DESCRIPTION} />
-		<style>
-			h1 {
-				margin-bottom: 1em;
-			}
-			ul {
-				list-style: none;
-				padding: 0;
-				display: flex;
-				flex-direction: column;
-				gap: 1em;
-			}
-			ul li a {
-				display: block;
-				text-decoration: none;
-				background: var(--glass);
-				border: 1px solid var(--glass-border);
-				border-radius: 12px;
-				padding: 1.25em 1.5em;
-				-webkit-backdrop-filter: blur(10px);
-				backdrop-filter: blur(10px);
-				transition: border-color 0.2s ease, transform 0.2s ease;
-			}
-			ul li a:hover {
-				border-color: var(--accent);
-				transform: translateY(-2px);
-			}
-			ul li a:hover .title {
-				color: var(--accent);
-			}
-			.title {
-				font-size: 1.25em;
-				font-weight: 700;
-				margin: 0;
-				color: #ffffff;
-				transition: color 0.2s ease;
-			}
-			.date {
-				margin: 0.25em 0 0;
-				color: rgba(255, 255, 255, 0.45);
-				font-size: 0.85em;
-			}
-			.desc {
-				margin: 0.5em 0 0;
-				color: rgba(255, 255, 255, 0.7);
-				font-size: 0.9em;
-			}
-		</style>
-	</head>
-	<body>
-		<Header />
-		<main>
+<Page
+	title={`Writings · ${SITE_TITLE}`}
+	description="Essays by Martin M. E. on making decisions, working with AI, and building data systems."
+>
+	<div class="archive">
+		<div class="title">
 			<h1>Writings</h1>
-			<section>
-				<ul>
-					{
-						posts.map((post) => (
-							<li>
-								<a href={`/writings/${post.id}/`}>
-									<p class="title">{post.data.title}</p>
-									<p class="date">
-										<FormattedDate date={post.data.pubDate} />
-									</p>
-									<p class="desc">{post.data.description}</p>
-								</a>
-							</li>
-						))
-					}
-				</ul>
-			</section>
-		</main>
-		<Footer />
-	</body>
-</html>
+			<a href="/rss.xml">Follow via RSS</a>
+		</div>
+		<ol>
+			{posts.map(({ post: { data }, href }) => (
+				<li>
+					<a href={href}>
+						<FormattedDate date={data.pubDate} />
+						<div>
+							<h2>{data.title}</h2>
+							<p>{data.description}</p>
+						</div>
+					</a>
+				</li>
+			))}
+		</ol>
+	</div>
+</Page>
+
+<style>
+	.archive { max-width: 45em; margin: auto; }
+	.title {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.5em 1.5em;
+	}
+	h1, h2, p, li { margin: 0; }
+	.title a, a :global(time) {
+		font-size: 0.88em;
+		color: var(--secondary);
+	}
+	.title a:hover, li a:hover h2, li a:focus-visible h2 { color: var(--honey); }
+	ol { list-style: none; padding: 0; margin: 1.5em 0 0; }
+	li a {
+		display: grid;
+		grid-template-columns: 6.5em minmax(0, 1fr);
+		align-items: baseline;
+		gap: 0.45em 1.5em;
+		padding: 1.55em 0;
+		border-top: 1px solid var(--line);
+		text-decoration: none;
+	}
+	h2 { font-size: 1.35em; line-height: 1.23; }
+	p { color: #c7d0df; margin-top: 0.55em; font-size: 0.94em; }
+	@media (max-width: 650px) {
+		li a { grid-template-columns: 1fr; padding: 1.25em 0; }
+	}
+</style>

@@ -1,7 +1,7 @@
 ---
 title: 'Refine, never distort'
 description: 'Two principles for improving anything, from an essay to a plan to yourself: keep every true thing, invent nothing false, and know when a rule should bend.'
-pubDate: '2026-10-15T03:30:00'
+pubDate: '2026-10-15T03:30:00Z'
 ---
 
 In one day I rewrote most of this site with Claude: four essays, the home page, and the about page. Two principles came out of that work. They apply to far more than websites, so I'm writing them down.
@@ -21,7 +21,7 @@ What that looked like on this site:
 - [Ideas worth carrying](/writings/heuristics-for-building-things-that-matter/) went from fifteen ideas to ten. Repeats were merged; no idea was dropped.
 - [The Neurochemical Illusion](/writings/the-neurochemical-illusion-of-ai/) lost a confident claim about serotonin that had nothing behind it, kept its thesis, and gained real evidence.
 - [Why Caylent](/writings/why-caylent/) lost two client-specific figures and kept the true achievement behind them.
-- On my [about page](/about), a casual word in one of my own goals turned out to be hiding gratitude. The refined sentence says it out loud.
+- On my [about page](/about/), a casual word in one of my own goals turned out to be hiding gratitude. The refined sentence says it out loud.
 
 The test: could the original author recognize themselves in the result, and sign it?
 

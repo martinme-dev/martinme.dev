@@ -1,0 +1,199 @@
+---
+import Page from '../layouts/Page.astro';
+import MapExplorer from './MapExplorer.astro';
+import CensusDownloads from './CensusDownloads.astro';
+import { border, language, mexico, monterrey } from '../navigation';
+import { alt, comparison, paras } from '../mexico-states';
+import metrics from '../assets/cartogram/metrics.json';
+import topoUrl from '../assets/cartogram/mexico.topo.json?url';
+
+const lang = language(Astro.url.pathname);
+const es = lang === 'es';
+const carto = metrics.cartogram;
+const count = (n: number) => n.toLocaleString(es ? 'es-MX' : 'en-US');
+const points = count(metrics.settings.points);
+const maximum = carto.area_error_max_pct.toFixed(4);
+const imageAlt = es
+	? 'México por territorio a la izquierda y por población en 2020 a la derecha. Chihuahua, en dorado, se reduce. El Estado de México, en turquesa, crece.'
+	: alt;
+const here = mexico[lang];
+const smallPlace = here + '?m=' + paras.id;
+const chihuahua = here + '?view=normal&level=state&m=08';
+const edomex = here + '?level=state&m=15';
+const example = here + '?color=internet&m=19039';
+const city = monterrey[lang] + '?color=internet&m=039';
+const name = es ? 'México por población' : 'Mexico by population';
+const description = es
+	? 'Compara el territorio y la población de México. Busca tu municipio y compara sus cifras del Censo 2020 con las de su estado y el país.'
+	: 'Compare Mexico by land and by people. Find a place and compare its 2020 census figures with its state and the country.';
+---
+
+<Page
+	title={es ? 'Cartograma de México por municipio y estado' : 'Mexico cartogram by municipio and state'}
+	description={description}
+	image={new URL('/cartogram.png', Astro.site)}
+	imageAlt={imageAlt}
+	map={{ place: es ? 'México' : 'Mexico', published: es ? undefined : '2026-03-19' }}
+>
+	<link slot="head" rel="preload" as="fetch" href={topoUrl} crossorigin />
+	<MapExplorer
+		map="country"
+		title={name}
+		intro={es
+			? `Compara ${count(carto.municipios)} municipios por territorio o personas. Censo 2020 del INEGI.`
+			: `See the same ${count(carto.municipios)} municipios by land or by people. INEGI Census 2020.`}
+		canvas={es ? 'Municipios de México por población en 2020' : 'Municipios of Mexico by population in 2020'}
+		imageAlt={imageAlt}
+		search={es ? 'Nombre o clave' : 'Name or ID'}
+		searchLabel={es ? 'Buscar municipio por nombre o clave INEGI' : 'Find a municipio by name or census ID'}
+		hint={es ? 'Toca un lugar o búscalo por nombre o clave. Usa dos dedos o los botones + y − para acercar o alejar.'
+			: 'Tap a place or search by name or INEGI code. Pinch or use + and − to zoom.'}
+	>
+		<Fragment slot="controls">
+			<div class="control">
+				<span id="size-label" class="control-label">{es ? 'Tamaño' : 'Size by'}</span>
+				<div class="control-group" role="group" aria-labelledby="size-label">
+					<button id="btn-cartogram" class="active" aria-pressed="true">{es ? 'Personas' : 'People'}</button>
+					<button id="btn-normal" aria-pressed="false">{es ? 'Territorio' : 'Land'}</button>
+				</div>
+			</div>
+			<div class="control">
+				<span id="level-label" class="control-label">{es ? 'Comparar' : 'Compare'}</span>
+				<div class="control-group" role="group" aria-labelledby="level-label">
+					<button id="btn-mun" class="active" aria-pressed="true">Municipios</button>
+					<button id="btn-state" aria-pressed="false">{es ? 'Estados' : 'States'}</button>
+				</div>
+			</div>
+		</Fragment>
+		<Fragment slot="colors">
+			<option value="population">{es ? 'Población' : 'Population'}</option>
+			<option value="density">{es ? 'Densidad (hab./km²)' : 'Density (people/km²)'}</option>
+			<option value="state">{es ? 'Estado' : 'State'}</option>
+		</Fragment>
+	</MapExplorer>
+
+	<div class="map-story prose">
+		{es ? (
+			<Fragment>
+				<h2>¿Qué estado es más grande?</h2>
+				<p>
+					<a href={chihuahua}>Chihuahua</a> tiene unas {comparison.areaRatio} veces la superficie del
+					<a href={edomex}>Estado de México</a>. En 2020, el INEGI contó {comparison.chihuahua} habitantes en
+					Chihuahua y {comparison.edomex} en el Estado de México. El estado más pequeño tenía
+					{' '}{comparison.peopleRatio} veces la población del más grande.
+				</p>
+				<p>
+					Elige <strong>Territorio</strong> para ver la extensión de cada lugar. Con <strong>Personas</strong>,
+					cada habitante ocupa aproximadamente el mismo espacio en el mapa. A ese mapa se le llama cartograma.
+					El color te permite comparar el acceso a internet, las lenguas indígenas y otros indicadores del censo.
+				</p>
+				<h2>¿Qué se pierde en el promedio?</h2>
+				<p>
+					Consulta <a href={example}>las viviendas con internet en Monterrey</a>. La cifra corresponde al
+					municipio completo. Para ver cómo cambia de una zona a otra, sigue el mismo indicador en
+					<a href={city}>las áreas urbanas de Monterrey</a>. Las cifras municipales incluyen tanto zonas urbanas como rurales.
+				</p>
+				<p>
+					En <a href="/writings/refine-never-distort/" lang="en">Refine, never distort</a> escribí sobre el riesgo
+					de distorsionar una idea al tratar de aclararla. ¿Por qué dibujar entonces un mapa que dobla los límites?
+					Para mostrar dónde vive la gente. Para comparar con precisión, usa las cifras del censo.
+					Prueba con <a href={smallPlace}>{paras.name}, Nuevo León</a>. Sus {count(paras.population)} habitantes
+					caben en un espacio tan pequeño que es fácil pasarlo por alto. Cambia entre Territorio y Personas.
+				</p>
+			</Fragment>
+		) : (
+			<Fragment>
+				<h2>Which state is bigger?</h2>
+				<p>
+					<a href={chihuahua}>Chihuahua</a> covers about {comparison.areaRatio} times as much land as
+					<a href={edomex}>Estado de México</a>. In 2020, INEGI counted {comparison.chihuahua} people in
+					Chihuahua and {comparison.edomex} in Estado de México. That’s {comparison.peopleRatio} times as many
+					people in the smaller state.
+				</p>
+				<p>
+					Choose <strong>Land</strong> to see how much ground a place covers. Choose <strong>People</strong>
+					to give each resident roughly the same space on the map. That second map is a cartogram.
+					Change the color to see who had internet at home, who spoke an Indigenous language, or how
+					another census measure varied across Mexico.
+				</p>
+				<h2>What does the average hide?</h2>
+				<p>
+					Try <a href={example}>internet access in Monterrey</a>. Its figure covers the whole municipio.
+					To see the differences within it, follow the same measure into
+					<a href={city}>Monterrey’s urban census tracts</a>. Municipal figures include both rural and urban areas.
+				</p>
+				<p>
+					I wrote <a href="/writings/refine-never-distort/">Refine, never distort</a>. So why draw a map
+					that bends borders? I want you to see where people live, and to know when the picture falls short.
+					Use the census count for a precise comparison.
+					Try <a href={smallPlace}>{paras.name}, Nuevo León</a>. Its {count(paras.population)} residents occupy
+					so little space on the map that it’s easy to miss. Switch between Land and People.
+				</p>
+			</Fragment>
+		)}
+		<p>
+			<a href={border[lang]}>
+				{es ? 'Mueve la frontera entre Guadalupe y Juárez' : 'Move the border between Guadalupe and Juárez'}
+			</a>
+			{es ? ' para ver cómo dos municipios cambian de tamaño sin separarse.' : ' to see how two municipios change size and stay neighbors.'}
+		</p>
+		<CensusDownloads map="country" />
+		<details>
+			<summary>{es ? 'Cómo se hizo el mapa y qué tan preciso es' : 'How the map works and how close it gets'}</summary>
+			{es ? (
+				<Fragment>
+					<p>
+						El INEGI contó {count(carto.population)} personas en {count(carto.municipios)} municipios en 2020.
+						Si en un municipio vive el 1% de la población, le corresponde el 1% del área coloreada en la vista
+						<strong> Personas</strong>. La cuenta incluye a cada habitante por igual.
+					</p>
+					<p>
+						El dibujo parte de una proyección que conserva las proporciones de superficie. Los municipios
+						vecinos comparten cada punto de su frontera. El cálculo mueve {points} puntos, ajusta las áreas
+						y comprueba que los bordes no se crucen durante la transición.
+					</p>
+					<p>
+						En el archivo final, el mayor error relativo de área fue del {maximum}% y no se detectaron
+						traslapes entre municipios. Esto mide el ajuste del dibujo. Los límites están simplificados
+						y las líneas pueden ocultar un lugar pequeño al alejarte.
+					</p>
+					<p>
+						Los indicadores estatales y nacionales usan los totales del INEGI. Los valores fuera de la escala
+						toman el color del extremo más cercano.
+					</p>
+				</Fragment>
+			) : (
+				<Fragment>
+					<p>
+						INEGI counted {count(carto.population)} residents in {count(carto.municipios)} municipios in 2020.
+						A municipio with 1% of the population gets 1% of the colored area in the <strong>People</strong> view.
+						Every resident counts equally.
+					</p>
+					<p>
+						The drawing starts with an equal-area projection. Neighbors share every point along their border.
+						The calculation moves {points} points, adjusts the areas and checks that borders stay clear of
+						one another throughout the transition.
+					</p>
+					<p>
+						In the saved file, the largest relative area error was {maximum}%, with no measured overlap between
+						municipios. That measures how closely the drawing fits the counts. Borders are simplified, and
+						the lines can still hide a small place when you zoom out.
+					</p>
+					<p>
+						State and national rates use INEGI totals. Values beyond either end of the color scale take the
+						nearest end’s shade.
+					</p>
+				</Fragment>
+			)}
+			<p class="note">
+				<a href="https://www.inegi.org.mx/programas/ccpv/2020/" lang="es">INEGI, Censo de Población y Vivienda 2020</a>,
+				ITER {es ? 'y' : 'and'} Marco Geoestadístico.{' '}
+				<a href="https://github.com/martinme-dev/martinme.dev/tree/main/scripts/cartogram">{es ? 'Proyecto en GitHub' : 'Project on GitHub'}</a>.
+			</p>
+		</details>
+	</div>
+</Page>
+
+<script>
+	import '../maps/mexico';
+</script>

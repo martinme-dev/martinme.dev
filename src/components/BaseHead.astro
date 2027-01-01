@@ -1,8 +1,8 @@
 ---
 import '../styles/global.css';
-import sourceSerifRoman from '../assets/fonts/source-serif-roman.woff2?url';
-import sourceSerifItalic from '../assets/fonts/source-serif-italic.woff2?url';
-import { SITE_TITLE } from '../consts';
+import serifRoman from '../assets/fonts/mme-serif-roman.woff2?url';
+import { PROFILES, SITE_TITLE } from '../consts';
+import { alternates, language } from '../navigation';
 
 interface Props {
 	title: string;
@@ -10,12 +10,45 @@ interface Props {
 	keywords?: string;
 	image?: URL; // link-preview image, 1200×630
 	imageAlt?: string;
-	locale?: string;
+	article?: { pubDate: Date; updatedDate?: Date };
+	map?: { place: string; published?: string };
+	noindex?: boolean;
 }
 
 const canonicalURL = new URL(Astro.url.pathname, Astro.site);
 
-const { title, description, keywords, image, imageAlt, locale = 'en_US' } = Astro.props;
+const { title, description, keywords, image, imageAlt, article, map, noindex } = Astro.props;
+const lang = language(canonicalURL.pathname);
+const locale = lang === 'es' ? 'es_MX' : 'en_US';
+const author = {
+	'@type': 'Person',
+	name: 'Martin Morales Estrada',
+	alternateName: ['martinme', 'Martin M. E.'],
+	url: Astro.site,
+	jobTitle: 'Data Engineer',
+	sameAs: Object.values(PROFILES),
+};
+const metadata = article ? {
+	'@type': 'BlogPosting',
+	headline: title,
+	description,
+	inLanguage: lang,
+	url: canonicalURL,
+	datePublished: article.pubDate,
+	dateModified: article.updatedDate,
+	author,
+} : map ? {
+	'@type': 'Map',
+	name: title,
+	description,
+	inLanguage: lang,
+	url: canonicalURL,
+	image,
+	datePublished: map.published,
+	about: { '@type': 'Place', name: map.place },
+	author,
+} : { '@type': 'WebSite', name: SITE_TITLE, url: Astro.site, author };
+const structured = JSON.stringify({ '@context': 'https://schema.org', ...metadata }).replace(/</g, '\\u003c');
 ---
 
 <!-- Global Metadata -->
@@ -32,12 +65,12 @@ const { title, description, keywords, image, imageAlt, locale = 'en_US' } = Astr
 />
 <meta name="generator" content={Astro.generator} />
 
-<!-- Font preloads -->
-<link rel="preload" href={sourceSerifRoman} as="font" type="font/woff2" crossorigin />
-<link rel="preload" href={sourceSerifItalic} as="font" type="font/woff2" crossorigin />
+<!-- Only the upright face appears on every page. -->
+<link rel="preload" href={serifRoman} as="font" type="font/woff2" crossorigin />
 
 <!-- Canonical URL -->
-<link rel="canonical" href={canonicalURL} />
+{!noindex && <link rel="canonical" href={canonicalURL} />}
+{alternates(canonicalURL).map(({ lang, url }) => <link rel="alternate" hreflang={lang} href={url} />)}
 
 <!-- Primary Meta Tags -->
 <title>{title}</title>
@@ -45,11 +78,13 @@ const { title, description, keywords, image, imageAlt, locale = 'en_US' } = Astr
 <meta name="description" content={description} />
 {keywords && <meta name="keywords" content={keywords} />}
 <meta name="author" content="Martin Morales Estrada" />
-<meta name="robots" content="index, follow" />
+<meta name="robots" content={noindex ? 'noindex' : 'index, follow'} />
 
 <!-- Open Graph / Facebook -->
-<meta property="og:type" content="website" />
-<meta property="og:url" content={Astro.url} />
+<meta property="og:type" content={article ? 'article' : 'website'} />
+{article && <meta property="article:published_time" content={article.pubDate.toISOString()} />}
+{article?.updatedDate && <meta property="article:modified_time" content={article.updatedDate.toISOString()} />}
+<meta property="og:url" content={canonicalURL} />
 <meta property="og:title" content={title} />
 <meta property="og:description" content={description} />
 <meta property="og:site_name" content={SITE_TITLE} />
@@ -63,26 +98,9 @@ const { title, description, keywords, image, imageAlt, locale = 'en_US' } = Astr
 )}
 
 <!-- Twitter -->
-<meta property="twitter:card" content={image ? 'summary_large_image' : 'summary'} />
-<meta property="twitter:url" content={Astro.url} />
-<meta property="twitter:title" content={title} />
-<meta property="twitter:description" content={description} />{image && <meta property="twitter:image" content={image} />}
+<meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} />
+<meta name="twitter:url" content={canonicalURL} />
+<meta name="twitter:title" content={title} />
+<meta name="twitter:description" content={description} />{image && <meta name="twitter:image" content={image} />}{image && imageAlt && <meta name="twitter:image:alt" content={imageAlt} />}
 
-<!-- Structured Data (JSON-LD) -->
-<script type="application/ld+json" set:html={JSON.stringify({
-	"@context": "https://schema.org",
-	"@type": "WebSite",
-	"name": SITE_TITLE,
-	"url": Astro.site,
-	"author": {
-		"@type": "Person",
-		"name": "Martin Morales Estrada",
-		"alternateName": ["martinme", "Martin M. E."],
-		"url": Astro.site,
-		"jobTitle": "Data Engineer",
-		"sameAs": [
-			"https://github.com/martinme-dev",
-			"https://www.linkedin.com/in/martinmoralesestrada/"
-		]
-	}
-})} />
+{!noindex && <script type="application/ld+json" set:html={structured} />}

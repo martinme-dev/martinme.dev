@@ -1,7 +1,7 @@
 """Build the Mexico population cartogram from the official INEGI inputs (run fetch.py first).
 
 1. Topology: project municipios to an equal-area projection, clean, and simplify each
-   shared border once (mapshaper), so neighbours can never overlap.
+   shared border once (mapshaper). A later fold can still create overlap.
 2. Densify long straight edges so they can bend smoothly when the map deforms.
 3. Cartogram: run cartogram-cpp on exactly these vertices (-S), with Census 2020 population.
 4. Map every vertex to its cartogram position, so both maps share one topology (morph-ready).
@@ -19,6 +19,8 @@ import numpy as np
 import shapely
 from shapely.geometry import Polygon, shape
 from shapely.strtree import STRtree
+
+from cartogram_checks import LIMIT_PCT, area_warnings, check_cache, engine_status
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = Path(os.environ.get('CACHE_DIR', Path.home() / '.cache/martinme-cartogram'))
@@ -92,7 +94,7 @@ def polygons(arcs, geometry):
 
 
 def run_engine(topology, sizes):
-    """Feed the engine the exact topology vertices; return {input vertex: cartogram vertex}."""
+    """Feed the engine the exact topology vertices; return the vertex map and convergence status."""
     features = []
     for g in topology['objects']['00mun']['geometries']:
         features.append({'type': 'Feature', 'properties': {'CVEGEO': g['properties']['CVEGEO']},
@@ -101,8 +103,13 @@ def run_engine(topology, sizes):
     run_dir = WORK / f'engine_{SIZE_VAR}_{SIMPLIFY_INTERVAL_M}m_{DENSIFY_MAX_SEGMENT_M}m'
     run_dir.mkdir(exist_ok=True)
     out_file = run_dir / 'pop_cartogram.geojson'
-    if not (os.environ.get('REUSE_ENGINE') and out_file.exists()):
-        (run_dir / 'in.geojson').write_text(json.dumps({'type': 'FeatureCollection', 'features': features}))
+    payload = json.dumps({'type': 'FeatureCollection', 'features': features})
+    if os.environ.get('REUSE_ENGINE') == '1' and out_file.exists():
+        converged = check_cache(run_dir, payload, sizes, SIZE_VAR, ENGINE_ARGS)
+    else:
+        previous = out_file.stat().st_mtime_ns if out_file.exists() else None
+        (run_dir / 'engine.log').write_text('Run started\n')  # invalidate older output before replacing inputs
+        (run_dir / 'in.geojson').write_text(payload)
         with open(run_dir / 'pop.csv', 'w', newline='') as f:
             w = csv.writer(f)
             w.writerow(['CVEGEO', 'VALUE'])
@@ -110,8 +117,17 @@ def run_engine(topology, sizes):
         log = subprocess.run([str(ENGINE), 'in.geojson', 'pop.csv', '--skip_projection', '-S',
                               '--id', 'CVEGEO', '--area', 'VALUE', *ENGINE_ARGS],
                              cwd=run_dir, capture_output=True, text=True)
-        (run_dir / 'engine.log').write_text(log.stdout + log.stderr)
+        output = log.stdout + log.stderr
+        if log.returncode or not out_file.exists() or out_file.stat().st_mtime_ns == previous:
+            (run_dir / 'engine.log').write_text('Failed run\n')
+            (run_dir / 'failure.log').write_text(output)
+            log.check_returncode()
+            raise RuntimeError('The engine did not produce a new cartogram')
+        (run_dir / 'engine.log').write_text(output)
+        converged = engine_status(output, 'VALUE', ENGINE_ARGS)
     result = json.loads(out_file.read_text())
+    if sorted(f['properties']['CVEGEO'] for f in result['features']) != sorted(sizes):
+        raise ValueError('The engine changed the set of municipios')
     moved = {}
     by_id = {f['properties']['CVEGEO']: f for f in features}
     for f in result['features']:
@@ -123,7 +139,7 @@ def run_engine(topology, sizes):
                 key = (a[0], a[1])
                 assert key not in moved or np.allclose(moved[key], b), 'shared vertex moved inconsistently'
                 moved[key] = b
-    return moved
+    return moved, converged
 
 
 def quantize(arcs):
@@ -145,7 +161,27 @@ def decode(arcs, transform):
     return [(np.cumsum(np.array(a), axis=0) * [sx, sy] + [tx, ty]).tolist() for a in arcs]
 
 
-def metrics(topology, arcs, sizes):
+def overlap_checks(geoms, ids):
+    """Keep the pairwise metric, and separately test coverage in canvas paint order."""
+    tree = STRtree(geoms)
+    overlap, covered = 0., {}
+    for i, geom in enumerate(geoms):
+        later = []
+        for j in tree.query(geom):
+            if j > i:
+                common = geom.intersection(geoms[j])
+                if common.area:
+                    overlap += common.area
+                    later.append(common)
+        # Union counts a triple overlap just once against the place underneath.
+        if later:
+            pct = shapely.union_all(later).area * 100 / geom.area
+            if pct > LIMIT_PCT:
+                covered[ids[i]] = round(pct, 2)
+    return overlap, covered
+
+
+def metrics(topology, arcs, sizes, *, warn=False):
     geoms, pops, crossing_area = [], [], 0.0
     for g in topology['objects']['municipios']['geometries']:
         coords = polygons(arcs, g)
@@ -165,10 +201,9 @@ def metrics(topology, arcs, sizes):
     areas = np.array([g.area for g in geoms])
     target = pops / pops.sum() * areas.sum()
     rel = np.abs(areas - target) / target
-    tree = STRtree(geoms)
-    overlap = sum(geoms[i].intersection(geoms[j]).area
-                  for i in range(len(geoms)) for j in tree.query(geoms[i]) if j > i)
-    return {
+    ids = [g['properties']['id'] for g in topology['objects']['municipios']['geometries']]
+    overlap, covered = overlap_checks(geoms, ids)
+    result = {
         'municipios': len(geoms),
         'size_total': int(round(pops.sum())),
         'zero_targets': zero_targets,
@@ -180,6 +215,16 @@ def metrics(topology, arcs, sizes):
         'self_crossing_pct_of_area': round(crossing_area / areas.sum() * 100, 4),
         'overlap_pct_of_area': round(overlap / areas.sum() * 100, 4),
     }
+    if warn:
+        result['covered_pct'] = covered
+        result['area_warnings_pct'] = area_warnings(ids, areas, pops)
+        # State error uses the sum of repaired municipal areas, as in the national metrics.
+        states = sorted({key[:2] for key in ids})
+
+        def totals(values):
+            return [math.fsum(x for key, x in zip(ids, values) if key.startswith(s)) for s in states]
+        result['state_warnings_pct'] = area_warnings(states, totals(areas), totals(pops))
+    return result
 
 
 def main():
@@ -189,7 +234,7 @@ def main():
     sizes = population if SIZE_VAR == 'POBTOT' else census(SIZE_VAR)
     topology = build_topology()
     topology['arcs'] = [densify(a, DENSIFY_MAX_SEGMENT_M) for a in topology['arcs']]
-    moved = run_engine(topology, sizes)
+    moved, converged = run_engine(topology, sizes)
     cartogram_arcs = [[moved[(x, y)] for x, y in a] for a in topology['arcs']]
 
     normal_q, normal_t = quantize(topology['arcs'])
@@ -205,14 +250,15 @@ def main():
               'objects': {'municipios': {'type': 'GeometryCollection', 'geometries': geometries}}}
 
     checks = {'normal': metrics(result, decode(normal_q, normal_t), sizes),
-              'cartogram': metrics(result, decode(carto_q, carto_t), sizes),
-              'settings': {'size_var': SIZE_VAR,
+              'cartogram': metrics(result, decode(carto_q, carto_t), sizes, warn=True),
+              'settings': {'size_var': SIZE_VAR, 'warning_limit_pct': LIMIT_PCT,
                            'simplify_interval_m': SIMPLIFY_INTERVAL_M,
                            'densify_max_segment_m': DENSIFY_MAX_SEGMENT_M,
                            'engine_args': ENGINE_ARGS,
                            'points': sum(len(a) for a in normal_q)}}
     assert sum(population.values()) == CENSUS_TOTAL and checks['cartogram']['municipios'] == 2469
     checks['cartogram']['population'] = CENSUS_TOTAL
+    checks['cartogram']['converged'] = converged
     if SIZE_VAR == 'POBTOT':
         (OUT / 'mexico.topo.json').write_text(json.dumps(result, separators=(',', ':')))
         (OUT / 'metrics.json').write_text(json.dumps(checks, indent=2) + '\n')

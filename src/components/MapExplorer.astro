@@ -1,0 +1,103 @@
+---
+import { language, mexico, monterrey } from '../navigation';
+import { commonPlaces } from '../map-links';
+import country from '../assets/cartogram/variables.json';
+import city from '../assets/monterrey-cartogram/variables.json';
+import '../styles/cartograms.css';
+
+interface Props {
+	map: 'country' | 'city';
+	title: string;
+	intro: string;
+	canvas: string;
+	imageAlt: string;
+	search: string;
+	searchLabel?: string;
+	hint: string;
+	data?: Record<string, string>;
+}
+const { map, title, intro, canvas, imageAlt, search, searchLabel = search, hint, data } = Astro.props;
+const lang = language(Astro.url.pathname);
+const es = lang === 'es';
+const alternate = es ? 'en' : 'es';
+const metro = map === 'city';
+const pages = metro ? monterrey : mexico;
+const other = metro ? mexico : monterrey;
+const measures = (metro ? city : country).variables;
+const groupOf = (v: typeof measures[number]) => es ? v.group_es : v.group;
+const groups = Map.groupBy(measures, groupOf);
+const shared = commonPlaces(country, city);
+---
+
+<div class="map-heading">
+	<h1>{title}</h1>
+	<a id="lang-switch" href={pages[alternate]} hreflang={alternate} lang={alternate}>{es ? 'English' : 'Español'}</a>
+	<p>{intro}<slot name="related" /></p>
+</div>
+
+<noscript>
+	<img src={metro ? '/monterrey.png' : '/cartogram.png'} alt={imageAlt} width="1200" height="630" />
+	<p>{es ? 'El mapa interactivo requiere JavaScript. Las cifras del censo están abajo.' : 'The interactive map needs JavaScript. Read the census figures below.'}</p>
+</noscript>
+<fieldset id="map-panel" aria-label={es ? 'Explorar el mapa' : 'Explore the map'} disabled>
+	<div class="map-workspace">
+		<div class="map-tools">
+			<div class="controls">
+				<slot name="controls" />
+			</div>
+			<div class="control morph-control">
+				<div class="morph-head">
+					<label class="control-label" id="morph-ends" for="morph-slider">{es ? 'Territorio ↔ Personas' : 'Land ↔ People'}</label>
+					<output id="morph-pct" for="morph-slider">100%</output>
+				</div>
+				<input id="morph-slider" type="range" min="0" max="100" value="100" />
+			</div>
+			<label class="control color-picker">
+				<span class="control-label">{es ? 'Color según' : 'Color by'}</span>
+				<select id="color-select">
+					<slot name="colors" />
+					{Array.from(groups, ([name, items]) => (
+						<optgroup label={name}>
+							{items.map((v) => <option value={v.id}>{es ? v.label_es : v.label}</option>)}
+						</optgroup>
+					))}
+				</select>
+			</label>
+			<div class="finder">
+				<div class="search">
+					<input id="search" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false"
+						placeholder={search} autocomplete="off" spellcheck="false" aria-label={searchLabel} aria-controls="search-results" />
+					<ul id="search-results" class="search-results" role="listbox" hidden></ul>
+					<span id="search-status" class="search-status" role="status"></span>
+				</div>
+				<slot name="toggle" />
+				<button id="copy-link" type="button" aria-live="polite">{es ? 'Copiar enlace' : 'Copy link'}</button>
+			</div>
+			<div class="map-answer">
+				<div id="selection" class="selection" role="status" aria-atomic="true" hidden></div>
+				<a id="other-map" href={other[lang]} data-shared={JSON.stringify(shared)} hidden>
+					{metro
+						? es ? 'Compara el municipio con el estado y el país' : 'Compare this municipio with its state and Mexico'
+						: es ? 'Ver este indicador por AGEB urbana' : 'See this measure by urban tract'}
+				</a>
+			</div>
+		</div>
+		<div class="map-figure">
+			<div class:list={['map', { metro }]} id="map" {...data}>
+				<div class="loading" id="loading" role="status">{es ? 'Cargando el mapa…' : 'Loading the map…'}</div>
+				<canvas id="map-base" role="img" tabindex="-1" aria-label={canvas} aria-describedby="map-hint"></canvas>
+				{metro && <canvas id="map-terrain" aria-hidden="true"></canvas>}
+				<canvas id="map-overlay" aria-hidden="true"></canvas>
+				<div class="zoom-controls">
+					<button id="zoom-in" type="button" aria-label={es ? 'Acercar' : 'Zoom in'}>+</button>
+					<button id="zoom-out" type="button" aria-label={es ? 'Alejar' : 'Zoom out'}>−</button>
+					<button id="zoom-reset" type="button" aria-label={es ? 'Ver todo el mapa' : 'Reset zoom'}>⟲</button>
+				</div>
+			</div>
+			<div id="legend" class="legend"></div>
+			<p class="measure-note" id="measure-note" hidden></p>
+			<p id="map-hint">{hint} <span class="key-hint">{es ? 'Con el teclado usa +, − y las flechas. El 0 restablece el mapa.' : 'Use +, − and the arrow keys. Press 0 to reset.'}</span></p>
+		</div>
+	</div>
+	<div class="tooltip" id="tooltip" aria-hidden="true"></div>
+</fieldset>

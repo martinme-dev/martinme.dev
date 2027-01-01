@@ -1,8 +1,8 @@
 ---
 title: 'How I deployed martinme.dev on AWS for $0.51/month'
 description: 'S3, CloudFront, Terraform, OIDC, and zero-trust CI/CD. The hard way that teaches you everything.'
-pubDate: 'Mar 10 2026'
-updatedDate: 'Oct 15 2026'
+pubDate: '2026-03-10'
+updatedDate: '2026-10-15'
 ---
 
 I built my personal website on AWS from scratch. Not on Vercel, not on Netlify, not on Cloudflare Pages. On S3, CloudFront, ACM, Route 53, Terraform, and GitHub Actions with OIDC authentication. The whole thing costs $0.51/month.

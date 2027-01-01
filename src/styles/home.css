@@ -1,0 +1,53 @@
+/* The original homepage, with the shared Source Serif fonts. */
+:root {
+	--accent: #fbbf24;
+	--accent-light: #fde68a;
+	--paper: #fff;
+	--white: #e8edf5;
+	--glass: rgba(3, 6, 15, 0.83);
+	--muted: rgba(255, 255, 255, 0.55);
+	--glass-border: rgba(100, 140, 200, 0.15);
+}
+
+body {
+	display: block;
+	margin: 0;
+	padding: 0;
+	text-align: left;
+	background-color: #0a0f1e;
+	word-wrap: break-word;
+	overflow-wrap: break-word;
+	color: #f0f0f0;
+	font-size: 1.28125rem;
+	font-weight: 400;
+	line-height: 1.6;
+	min-height: 100vh;
+}
+main {
+	width: clamp(1200px, 80vw, 1700px);
+	max-width: calc(100% - min(2em, 8vw));
+	margin: auto;
+	padding: 0.5em min(3em, 6vw) 2em;
+	background: var(--glass);
+	min-height: 100vh;
+}
+a {
+	color: var(--accent);
+	text-decoration-thickness: 1px;
+	text-underline-offset: 2px;
+}
+@media (max-width: 720px) {
+	body {
+		font-size: 1rem;
+	}
+	main {
+		padding: 1.5em min(1em, 4.5vw);
+	}
+}
+
+.glass-card {
+	background: rgba(255, 255, 255, 0.03);
+	border: 1px solid var(--glass-border);
+	border-radius: 8px;
+	padding: 1.5em min(1.5em, 6.25vw);
+}

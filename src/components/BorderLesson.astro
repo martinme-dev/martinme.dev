@@ -1,0 +1,298 @@
+---
+import Page from '../layouts/Page.astro';
+import CensusDownloads from './CensusDownloads.astro';
+import { SITE_TITLE } from '../consts';
+import { border, directory, language, mexico, monterrey } from '../navigation';
+import { lesson } from '../projects';
+import { arc, pair, places } from '../border-example';
+import { borderFrame, percent } from '../border-frame';
+import geometry from '../map-geometry.ts?raw';
+
+const lang = language(Astro.url.pathname);
+const es = lang === 'es';
+const other = es ? 'en' : 'es';
+const text = (en: string, spanish: string) => es ? spanish : en;
+const count = (n: number) => n.toLocaleString(es ? 'es-MX' : 'en-US');
+const total = places[0].population + places[1].population;
+const quota = percent(100 * places[0].population / total);
+const land = borderFrame(pair, 0);
+const n = land.points.length;
+const middle = Math.ceil(n / 2);
+const residents = text('Residents', 'Habitantes');
+const area = text('Drawn area', 'Área dibujada');
+
+// Show the functions the reader is running, including their TypeScript types.
+function example(name: string) {
+	const start = geometry.indexOf('export function ' + name);
+	const end = geometry.indexOf('\n}', start);
+	if (start < 0 || end < 0) throw new Error('Missing geometry example ' + name);
+	return geometry.slice(start, end + 2);
+}
+---
+
+<Page
+	title={lesson.title[lang] + ' · ' + SITE_TITLE}
+	description={lesson.description[lang]}
+	image={new URL('/cartogram/border.png', Astro.site)}
+	imageAlt={text(
+		'Guadalupe in blue and Juárez in green, by land and by population. The same gold line separates them.',
+		'Guadalupe en azul y Juárez en verde, por territorio y por población. La misma línea dorada los separa.',
+	)}
+>
+	<article class="lesson">
+		<nav aria-label={text('Map and language', 'Mapa e idioma')}>
+			<a href={directory[lang] + '#maps'}>← {text('All maps', 'Todos los mapas')}</a>
+			<a id="lang-switch" href={border[other]} lang={other} hreflang={other}>{text('Español', 'English')}</a>
+		</nav>
+		<div class="spread">
+			<div class="opening">
+				<p class="eyebrow">Nuevo León &nbsp; · &nbsp; INEGI 2020</p>
+				<h1>{lesson.title[lang]}</h1>
+				<p>{text(
+					'Guadalupe covers less than a third of the land shown here. How can it become the larger of the two municipios?',
+					'Guadalupe ocupa menos de un tercio del territorio que suman estos dos municipios. ¿Cómo llega a ser el más grande en el mapa?',
+				)}</p>
+			</div>
+			<figure>
+				<svg id="drawing" viewBox="0 0 520 420" role="img" aria-labelledby="image-title image-desc" data-pair={JSON.stringify(pair)}>
+					<title id="image-title">{text('Guadalupe and Juárez', 'Guadalupe y Juárez')}</title>
+					<desc id="image-desc">Guadalupe {percent(land.shares[0])}, Juárez {percent(land.shares[1])}</desc>
+					<defs>
+						<linearGradient id="blue" x2=".4" y2="1"><stop stop-color="#427b9f"/><stop offset="1" stop-color="#194367"/></linearGradient>
+						<linearGradient id="green" x2=".3" y2="1"><stop stop-color="#327970"/><stop offset="1" stop-color="#144443"/></linearGradient>
+					</defs>
+					<g stroke-linejoin="round" stroke-width="1.6">
+						<path id="west" d={land.shapes[0]} fill="url(#blue)" stroke="#a0d9ff"/>
+						<path id="east" d={land.shapes[1]} fill="url(#green)" stroke="#89d8bf"/>
+						<path id="shared" d={land.edge} fill="none" stroke="#ffe1a3" stroke-width="3.1"/>
+					</g>
+					<g id="points" fill="#ffe0a1" stroke="#081925" stroke-width="1.6">
+						{land.points.map(([cx, cy], i) => <circle cx={cx} cy={cy} r={i < 3 ? 2.7 : 4.3}/>)}
+					</g>
+					<g id="marker" visibility="hidden">
+						<circle r="12" fill="#0a1524" stroke="#ffe3a6" stroke-width="2.5"/><circle r="5" fill="#ffda8e"/>
+					</g>
+					{places.map((p, i) => (
+						<g class="label" transform={'translate(' + land.labels[i].join(' ') + ')'} text-anchor="middle">
+							<text y="-5">{p.name}</text>
+							<text y="19">{percent(land.shares[i])}</text>
+						</g>
+					))}
+				</svg>
+				<figcaption id="controls" hidden>
+					<div class="ends">
+						<button id="land">{text('Land', 'Territorio')}</button>
+						<span id="stage">{text('In transition', 'En transición')}</span>
+						<button id="people">{text('People', 'Personas')}</button>
+					</div>
+					<input id="shift" type="range" aria-label={text('From land to people', 'De territorio a personas')} min="0" max="100" value="0" />
+					<div class="ends point">
+						<label for="point">{text('Shared point', 'Punto común')}</label>
+						<span id="order"></span>
+					</div>
+					<input id="point" type="range" min="1" max={n} value={middle} />
+					<button id="copy-link">{text('Copy link', 'Copiar enlace')}</button>
+				</figcaption>
+			</figure>
+			<div class="facts">
+				<table aria-label={text('Share of the two shapes', 'Proporción de las dos figuras')}>
+					<thead><tr><th scope="col">Municipio</th><th scope="col">{residents}</th><th scope="col">{area}</th></tr></thead>
+					<tbody>
+						{places.map((p, i) => (
+							<tr>
+								<th scope="row">
+									<a href={mexico[lang] + '?m=' + p.id}>{p.name}</a>
+								</th>
+								<td data-label={residents}>{count(p.population)}</td>
+								<td data-label={area}>{percent(land.shares[i])}</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+				<p class="hint">{text(
+					'Follow a point on the gold line. The first point for Guadalupe is the last for Juárez. Choose either name to find it on the national map.',
+					'Sigue un punto de la línea dorada. El primero de Guadalupe es el último de Juárez. Elige un nombre para encontrarlo en el mapa nacional.',
+				)}</p>
+			</div>
+		</div>
+		<div class="read prose">
+			<h2>{text('From census to drawing', 'Del censo al trazo')}</h2>
+			<p>{es ? (
+				<>En 2020, el INEGI contó <strong>{count(total)} habitantes</strong> entre los dos municipios.
+					El {quota} vivía en Guadalupe. Por eso, cuando cada persona ocupa el mismo espacio,
+					Guadalupe pasa de ocupar el {percent(land.shares[0])} del dibujo a ocupar más de la mitad.</>
+			) : (
+				<>In 2020, INEGI counted <strong>{count(total)} people</strong> across the two municipios.
+					Guadalupe was home to {quota} of them. Give each person the same amount of space,
+					and Guadalupe grows from {percent(land.shares[0])} of the drawing to more than half.</>
+			)}</p>
+			<p>{text(
+				'Both views use the same census. Each fits the two neighbors to the frame. The boundaries are simplified and the steps in between show only the transition.',
+				'Ambas vistas usan el mismo censo. En cada una ajustamos los dos municipios al marco. Los límites están simplificados y los pasos intermedios solo muestran la transición.',
+			)}</p>
+			<details>
+				<summary>{text('How do the two shapes stay together?', '¿Cómo se mantienen unidas las dos figuras?')}</summary>
+				<p>{es ? (
+					<>El mapa guarda los {n} puntos de la frontera una sola vez. Guadalupe recorre el arco <code>{arc}</code>.
+						Juárez usa <code>{~arc}</code> para leerlo al revés. En TopoJSON, <code>~i</code> equivale a <code>−i − 1</code>.
+						Así también se puede invertir el arco cero. La función comprueba que cada tramo llegue al siguiente y que la figura cierre.</>
+				) : (
+					<>The map stores the {n} points of the shared border once. Guadalupe follows arc <code>{arc}</code>.
+						Juárez uses <code>{~arc}</code> to walk it backwards. In TopoJSON, <code>~i</code> equals <code>−i − 1</code>.
+						This works even for arc zero. The function checks that each piece meets the next and the last closes the shape.</>
+				)}</p>
+				<pre><code>{example('stitch')}</code></pre>
+			</details>
+			<details>
+				<summary>{text('How is the area measured?', '¿Cómo se mide el área?')}</summary>
+				<p>{text(
+					'Each pair of consecutive points makes a triangle with the origin. Walk the same edge backwards and its signed area changes sign. When we add the two shapes, their common edge cancels out. Only the outside boundary remains.',
+					'Cada par de puntos consecutivos forma un triángulo con el origen. Al recorrer el tramo al revés, el área cambia de signo. Al sumar ambas figuras, las contribuciones de la frontera se cancelan. Solo queda el contorno exterior.',
+				)}</p>
+				<pre><code>{example('polygonArea')}</code></pre>
+			</details>
+			<CensusDownloads map="country" />
+			<nav aria-label={text('Explore the census', 'Explora el censo')}>
+				<a href={mexico[lang]}>{text('Mexico by population', 'México por población')} →</a>
+				<a href={monterrey[lang]}>{text('Urban Monterrey', 'Zona urbana de Monterrey')} →</a>
+			</nav>
+		</div>
+	</article>
+</Page>
+
+<script>
+	import { borderFrame, percent, type Pair } from '../border-frame';
+	import { copyLink } from '../map-links';
+
+	const el = (id: string) => document.getElementById(id)!;
+	const es = document.documentElement.lang === 'es';
+	const pair: Pair = JSON.parse(el('drawing').dataset.pair!);
+	const shift = el('shift') as HTMLInputElement;
+	const point = el('point') as HTMLInputElement;
+	const language = el('lang-switch') as HTMLAnchorElement;
+	const other = language.getAttribute('href')!;
+	const dots = document.querySelectorAll('#points circle');
+	const labels = document.querySelectorAll('#drawing .label');
+	const areas = document.querySelectorAll('.facts td:last-child');
+	const params = new URLSearchParams(location.search);
+	for (const [key, slider] of [['step', shift], ['point', point]] as const) {
+		const value = params.get(key);
+		if (value && /^\d+$/.test(value) && +value >= +slider.min && +value <= +slider.max) slider.value = value;
+	}
+
+	function draw() {
+		const step = shift.valueAsNumber;
+		const i = point.valueAsNumber - 1;
+		const frame = borderFrame(pair, step);
+		el('west').setAttribute('d', frame.shapes[0]);
+		el('east').setAttribute('d', frame.shapes[1]);
+		el('shared').setAttribute('d', frame.edge);
+		frame.labels.forEach(([x, y], j) => {
+			labels[j].setAttribute('transform', 'translate(' + x + ' ' + y + ')');
+			labels[j].lastElementChild!.textContent = percent(frame.shares[j]);
+			areas[j].textContent = percent(frame.shares[j]);
+		});
+		frame.points.forEach(([x, y], j) => {
+			dots[j].setAttribute('cx', String(x));
+			dots[j].setAttribute('cy', String(y));
+		});
+		el('marker').setAttribute('transform', 'translate(' + frame.points[i].join(' ') + ')');
+		el('marker').setAttribute('visibility', 'visible');
+		const order = 'Guadalupe ' + (i + 1) + ' = Juárez ' + (dots.length - i);
+		el('order').textContent = order;
+		point.setAttribute('aria-valuetext', order);
+		const desc = 'Guadalupe ' + percent(frame.shares[0]) + ', Juárez ' + percent(frame.shares[1]);
+		el('image-desc').textContent = desc;
+		el('land').setAttribute('aria-pressed', String(step === 0));
+		el('people').setAttribute('aria-pressed', String(step === 100));
+		el('stage').hidden = step === 0 || step === 100;
+		shift.setAttribute('aria-valuetext', step + (es ? '% del recorrido. ' : '% of transition. ') + desc);
+		const state = new URLSearchParams();
+		if (step) state.set('step', shift.value);
+		if (point.value !== point.defaultValue) state.set('point', point.value);
+		language.href = other + (state.size ? '?' + state : '');
+	}
+
+	// Save completed gestures. Continuous dragging can exceed browser history limits.
+	function save() {
+		const query = language.search;
+		if (query !== location.search) history.replaceState(null, '', query || location.pathname);
+	}
+	for (const slider of [shift, point]) {
+		slider.addEventListener('input', draw);
+		slider.addEventListener('change', save);
+	}
+	for (const [id, value] of [['land', '0'], ['people', '100']]) {
+		el(id).addEventListener('click', () => { shift.value = value; draw(); save(); });
+	}
+	copyLink(el('copy-link'), () => location.href);
+	draw();
+	el('controls').hidden = false;
+</script>
+
+<style>
+	.lesson { max-width: 58rem; margin: auto; container-type: inline-size; }
+	nav, .ends { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 1em; }
+	nav { font-size: .9em; }
+	nav a, button { min-height: 44px; display: inline-flex; align-items: center; }
+	.spread {
+		display: grid;
+		grid-template-columns: minmax(0, .95fr) minmax(0, 1.1fr);
+		gap: 1rem 6%;
+		align-items: center;
+		margin-top: 1rem;
+		padding-bottom: 1.5rem;
+		border-bottom: 1px solid var(--line);
+	}
+	h1 { font-size: clamp(2.4rem, 7cqi, 3.75rem); margin: .25em 0; line-height: 1.05; }
+	.opening p, figure { margin: 0; }
+	.opening p { color: #d1dfed; text-wrap: pretty; }
+	.eyebrow, #stage, label { font: .75rem/1.5 var(--mono); color: var(--secondary); }
+	.eyebrow { text-transform: uppercase; letter-spacing: .09em; }
+	figure { grid-column: 2; grid-row: 1 / span 2; }
+	#drawing { display: block; width: 100%; }
+	text { fill: white; font-size: 22px; font-weight: 550; paint-order: stroke; stroke: #08213466; stroke-width: 2px; }
+	.label text:last-child { font-size: 21px; font-variant-numeric: tabular-nums; font-weight: 450; }
+	#marker { filter: drop-shadow(0 0 7px #fbd08770); }
+	figcaption { margin: .25rem auto 0; width: 92%; }
+	button { cursor: pointer; font: inherit; color: var(--secondary); border: 0; background: none; padding: 0; }
+	button[aria-pressed="true"], #copy-link { text-decoration: underline; text-underline-offset: .24em; color: var(--honey); }
+	button:hover, #copy-link:hover { color: white; }
+	#copy-link { font-size: .85em; }
+	input { accent-color: var(--honey); min-height: 44px; display: block; cursor: ew-resize; margin: 0; width: 100%; }
+	#point { accent-color: #c2e5ef; }
+	.point { border-top: 1px solid var(--line); padding-top: .85rem; margin-top: .55rem; font-size: .9em; }
+	#order, table { font-variant-numeric: tabular-nums; }
+	td, th { text-align: right; padding: .5em .3em; font-weight: 450; background: none; border: 0; border-bottom: 1px solid var(--line); }
+	th:first-child { text-align: left; padding-left: 0; }
+	td:last-child, th:last-child { padding-right: 0; }
+	td:last-child { font-size: 1.12em; }
+	thead th { font-size: .8em; color: var(--secondary); }
+	tbody tr:first-child a { color: #acdcff; }
+	tbody tr:last-child a { color: #8ee4c8; }
+	.hint { font-size: .9em; color: #cdd5e2; }
+	.read { max-width: 37rem; margin: 2.6rem auto 0; }
+	.read nav { margin-top: 1.6rem; }
+	.read :global(details) { border-bottom: 1px solid var(--line); }
+	.read :global(summary) { cursor: pointer; color: var(--honey); padding: .8em 0; }
+	.read :global(#datos a) { display: block; padding-block: .35em; }
+	pre { font-size: .94rem; tab-size: 2; color: #c5e9ff; }
+	@container (max-width: 47rem) {
+		.spread { max-width: 32rem; grid-template-columns: minmax(0, 1fr); margin-inline: auto; }
+		figure { grid-column: 1; grid-row: 2; }
+		figcaption { width: 100%; }
+		h1 { font-size: clamp(1.6rem, 10.6cqi, 3rem); }
+		.read { margin-top: 1.5rem; }
+		table { font-size: clamp(.9rem, 4.25cqi, 1rem); }
+	}
+	@container (max-width: 21rem) {
+		#stage { display: none; }
+		td, th { padding-inline: .14em; }
+	}
+	@container (max-width: 17rem) {
+		thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+		table, tbody, tr, tbody th { display: block; }
+		td, td:last-child { display: flex; justify-content: space-between; flex-wrap: wrap; font-size: 1em; }
+		td::before { content: attr(data-label); color: var(--secondary); }
+	}
+</style>

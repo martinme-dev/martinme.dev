@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
+	availability,
 	closesIn,
 	dataAge,
 	dateLabel,
@@ -106,6 +107,60 @@ describe('shows', () => {
 	});
 });
 
+describe('availability', () => {
+	const rows = [
+		row({ closes: NOW, recent: true }),
+		row({ closes: NOW + 250, recent: true }),
+		row({ kind: 'OBRA', text: 'puente' }),
+		row({ state: 'SONORA', text: 'limpieza', recent: true }),
+		row({ state: 'SONORA', kind: 'OBRA', text: 'puente', recent: true }),
+	];
+
+	it('the snapshot total, the visible list and the options all exclude past deadlines', () => {
+		const next = availability(rows, filter(), NOW);
+		assert.deepEqual(next.visible, [false, true, true, true, true]);
+		assert.equal(next.total, 4);
+		assert.equal(next.count, 4);
+		assert.equal(next.states.get('NUEVO LEÓN'), 2);
+		assert.equal(next.kinds.get('SERVICIOS'), 2);
+		assert.equal(next.recent, 3);
+		assert.equal(next.nextChange, NOW + 250);
+		const after = availability(rows, filter(), next.nextChange);
+		assert.equal(after.count, 3);
+		assert.equal(after.states.get('NUEVO LEÓN'), 1);
+		assert.equal(after.recent, 2);
+	});
+
+	it('predicts exactly how many results each option would display, keeping all the other choices', () => {
+		for (const state of ['', 'NUEVO LEÓN', 'SONORA']) for (const kind of ['', 'OBRA', 'SERVICIOS']) {
+			for (const recent of [true, false]) for (const words of [[], ['limp'], ['puente'], ['xyz']]) {
+				const f = { state, kind, words, recent };
+				const view = availability(rows, f, NOW);
+				const size = (change: Partial<typeof f>) => rows.filter((r) => shows(r, { ...f, ...change }, NOW)).length;
+				assert.equal(view.count, size({}));
+				assert.equal(view.recent, size({ recent: true }));
+				for (const key of ['', 'NUEVO LEÓN', 'SONORA']) assert.equal(view.states.get(key) ?? 0, size({ state: key }));
+				for (const key of ['', 'OBRA', 'SERVICIOS']) assert.equal(view.kinds.get(key) ?? 0, size({ kind: key }));
+			}
+		}
+	});
+
+	it('refreshes at the next meeting, deadline or midnight in Mexico even when the visitor is elsewhere', () => {
+		const midnight = at('2026-11-27T06:00:00Z');
+		const meeting = row({ clarify: NOW + 20 });
+		assert.equal(availability([meeting], filter(), NOW).nextChange, NOW + 20);
+		assert.equal(availability([meeting], filter(), NOW + 20).nextChange, midnight);
+		assert.equal(availability([meeting], filter(), midnight).nextChange, midnight + 86_400_000);
+	});
+
+	it('distinguishes an expired file from a search without matches', () => {
+		const expired = availability(rows, filter(), at('2027-01-01'));
+		assert.equal(expired.total, 0);
+		assert.match(resultsLabel(expired.count, expired.total), /Ya pasaron/);
+		assert.match(resultsLabel(0, 3), /filtro/);
+	});
+});
+
 describe('isRecent', () => {
 	const asOf = at('2026-11-26T17:40:15-06:00');
 
@@ -115,6 +170,10 @@ describe('isRecent', () => {
 
 	it('is false for what was published two days before, to the second', () => {
 		assert.equal(isRecent(at('2026-11-24T17:40:15-06:00'), asOf), false);
+	});
+
+	it('excludes anything dated after the snapshot', () => {
+		assert.equal(isRecent(asOf + 1, asOf), false);
 	});
 
 	it('is true for the newest publication itself', () => {

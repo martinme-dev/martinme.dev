@@ -1,13 +1,20 @@
 // @ts-check
 
-import mdx from '@astrojs/mdx';
 import sitemap from '@astrojs/sitemap';
 import { defineConfig } from 'astro/config';
+import { alternates } from './src/navigation.ts';
 
 // https://astro.build/config
 export default defineConfig({
 	site: 'https://martinme.dev',
-	integrations: [mdx(), sitemap()],
+	integrations: [
+		sitemap({
+			serialize(item) {
+				const links = alternates(new URL(item.url));
+				return links.length ? { ...item, links } : item;
+			},
+		}),
+	],
 	// Astro 7's default ('jsx') drops the spaces between inline elements, e.g. "Built with Astro"
 	compressHTML: true,
 	vite: {

@@ -1,35 +1,40 @@
 ---
-import BaseHead from './BaseHead.astro';
-import Footer from './Footer.astro';
-import Header from './Header.astro';
+import { border, housing as housingPages, language, mexico, monterrey } from '../navigation';
+import MapExplorer from './MapExplorer.astro';
+import CensusDownloads from './CensusDownloads.astro';
+import Page from '../layouts/Page.astro';
 import metrics from '../assets/monterrey-cartogram/metrics.json';
 import basemapMetrics from '../assets/monterrey-cartogram/basemap-metrics.json';
 import variables from '../assets/monterrey-cartogram/variables.json';
+import housing from '../assets/monterrey/empty-homes.json';
+import boundaries from '../assets/monterrey/empty-homes.topo.json';
+import topoUrl from '../assets/monterrey-cartogram/monterrey.topo.json?url';
 
-interface Props {
-	lang: 'en' | 'es';
-}
-const { lang } = Astro.props;
+const lang = language(Astro.url.pathname);
 const es = lang === 'es';
 const locale = es ? 'es-MX' : 'en-US';
 const fmt = (n: number) => n.toLocaleString(locale);
-const shapes = metrics.shapes as Record<string, any>;
+const shapes = metrics.shapes;
 const available = Object.entries(shapes).filter(([, m]) => m.passes_gates).map(([name]) => name);
 const people = shapes.people;
 const empty = shapes.empty;
 const facts = metrics.insights;
-const gates = metrics.gates;
-const muns = variables.municipios as Record<string, string>;
-const label = (v: any) => (es ? v.label_es : v.label);
-const groupOf = (v: any) => (es ? v.group_es : v.group);
-const groups = [...new Set(variables.variables.map(groupOf))];
-const worstIndex = variables.ids.indexOf(people.worst_tract);
-const worst = { people: variables.population[worstIndex], municipio: muns[variables.tract_municipio[worstIndex]] };
+// Join by census ID at build time. Only the count pairs travel to the browser, never a second map.
+const byId = new Map(boundaries.objects.tracts.geometries.map(({ properties: p }) => [p.id, p]));
+const homes = {
+	tracts: variables.ids.map((id) => {
+		const row = byId.get(id);
+		if (!row) throw new Error(`Missing housing counts for ${id}`);
+		return [row.empty, row.homes];
+	}),
+	municipios: Object.fromEntries(housing.municipios.map((r) => [r.id, [r.empty, r.homes]])),
+};
+const example = byId.get('1904800011469')!;
+if (example.mun !== '048' || example.empty !== null) throw new Error('Recheck the Santa Catarina example');
+const smallTract = monterrey[lang] + '?shape=empty&tract=' + example.id;
 const withheldTotalOnly = facts.empty_suppressed - empty.unknown_tracts;
 const warpP95 = Math.max(...Object.values(basemapMetrics.heldout).map((h) => h.p95_px));
-const plainGround = Object.keys(basemapMetrics.folds).filter((s) => !basemapMetrics.terrain_shapes.includes(s));
-const site = 'https://martinme.dev';
-const href = { en: '/monterrey/', es: '/monterrey/es/' };
+const warpBound = Math.ceil(warpP95 * 10) / 10;
 
 const t = es
 	? {
@@ -37,1514 +42,265 @@ const t = es
 			description: 'Las 2,185 AGEB urbanas del área metropolitana de Monterrey se transforman del territorio en su gente y en sus viviendas deshabitadas. Censo 2020 de INEGI, coloreado por vivienda, mercado y personas.',
 			keywords: 'cartograma Monterrey, mapa Monterrey, viviendas deshabitadas Monterrey, AGEB Monterrey, Censo 2020 INEGI, población Monterrey, área metropolitana de Monterrey, Nuevo León datos',
 			h1: 'Monterrey, por su gente',
-			subtitle: `Las ${fmt(facts.tracts)} AGEB urbanas del área metropolitana de Monterrey, del tamaño de quienes las habitan. Censo 2020 de INEGI.`,
+			subtitle: `Explora ${fmt(facts.tracts)} áreas urbanas (AGEB) de la zona metropolitana. Censo 2020 del INEGI.`,
 			shape: { land: 'Territorio', people: 'Personas', empty: 'Viviendas deshabitadas' },
-			sizeLabel: 'Tamaño de cada AGEB según',
-			colorLabel: 'Color según',
+			sizeLabel: 'Tamaño por AGEB',
 			density: 'Personas por km²',
 			municipio: 'Municipio',
-			search: 'Buscar municipio',
+			search: 'Municipio o AGEB',
 			details: 'Lugares y relieve',
-			copy: 'Copiar enlace',
-			loading: 'Cargando la ciudad...',
-			hint: 'Acerca con dos dedos, o con ⌘/Ctrl + scroll; arrastra para explorar; toca una AGEB para seleccionarla.',
+			hint: 'Toca una AGEB o pega su clave del CSV en el buscador. Usa dos dedos o los botones + y − para acercar o alejar.',
 			canvas: 'Las AGEB urbanas del área metropolitana de Monterrey, del tamaño de su población',
-			switchTo: { href: href.en, lang: 'en', label: 'English' },
 		}
 	: {
 			title: 'Monterrey Cartogram - Metro Monterrey by Census Tract',
 			description: "Metro Monterrey's 2,185 urban census tracts, morphing from the land into its people and its empty homes. INEGI Census 2020, colored by housing, market, and people measures.",
 			keywords: 'Monterrey cartogram, Monterrey map, Monterrey population map, viviendas deshabitadas Monterrey, empty homes Monterrey, AGEB Monterrey, INEGI census 2020, Nuevo Leon data visualization',
 			h1: 'Monterrey, by its people',
-			subtitle: `Metro Monterrey's ${fmt(facts.tracts)} urban census tracts, sized by who lives there. INEGI Census 2020.`,
+			subtitle: `Explore ${fmt(facts.tracts)} urban census tracts in metro Monterrey. INEGI Census 2020.`,
 			shape: { land: 'Land', people: 'People', empty: 'Empty homes' },
-			sizeLabel: 'Size each tract by',
-			colorLabel: 'Color by',
+			sizeLabel: 'Tract size by',
 			density: 'People per km²',
 			municipio: 'Municipio',
-			search: 'Find a municipio',
+			search: 'Municipio or tract ID',
 			details: 'Places & terrain',
-			copy: 'Copy link',
-			loading: 'Loading the city...',
-			hint: 'Zoom with two fingers, or ⌘/Ctrl + scroll; drag to explore; tap a tract to select it.',
+			hint: 'Tap a tract or paste its ID from the CSV into search. Pinch or use + and − to zoom.',
 			canvas: "Metro Monterrey's urban census tracts, sized by population",
-			switchTo: { href: href.es, lang: 'es', label: 'Español' },
 		};
 
 // Strings the browser script needs, in the page's language.
 const client = es
 	? {
-			locale, lang, base: href.es, tract: 'AGEB', people: 'habitantes', tracts: 'AGEB',
+			locale, lang, tract: 'AGEB', people: 'habitantes', tracts: 'AGEB',
 			inUrbanTracts: 'habitantes en AGEB urbanas', notPublished: 'INEGI no lo publica', perKm2: 'personas por km²',
 			noValue: 'sin dato, o sin viviendas ni habitantes', noResidents: 'sin habitantes',
-			copy: t.copy, copied: '¡Copiado!', copyPrompt: 'Copia este enlace',
 		}
 	: {
-			locale, lang, base: href.en, tract: 'Tract', people: 'people', tracts: 'tracts',
+			locale, lang, tract: 'Tract', people: 'people', tracts: 'tracts',
 			inUrbanTracts: 'people in urban tracts', notPublished: 'not published by INEGI', perKm2: 'people per km²',
 			noValue: 'withheld, or no homes or residents', noResidents: 'no residents',
-			copy: t.copy, copied: 'Copied!', copyPrompt: 'Copy this link',
 		};
+const imageAlt = es
+	? 'Las AGEB urbanas de Monterrey por población. El tono más claro indica una mayor proporción de viviendas deshabitadas en 2020.'
+	: 'Urban Monterrey tracts sized by population. Lighter areas had a larger share of uninhabited homes in 2020.';
 ---
 
-<!doctype html>
-<html lang={lang}>
-	<head>
-		<BaseHead title={t.title} description={t.description} keywords={t.keywords} />
-		<link rel="alternate" hreflang="en" href={`${site}${href.en}`} />
-		<link rel="alternate" hreflang="es" href={`${site}${href.es}`} />
-		<link rel="alternate" hreflang="x-default" href={`${site}${href.en}`} />
-		<style>
-			.header {
-				position: relative;
-				text-align: center;
-				margin-bottom: 0.75em;
-			}
-			.header h1 {
-				font-size: 1.6em;
-				margin: 0 0 0.2em;
-			}
-			.header .subtitle {
-				font-size: 0.85em;
-				color: rgba(255, 255, 255, 0.45);
-				font-style: italic;
-			}
-			.lang-switch {
-				display: inline-block;
-				margin-top: 0.4em;
-				font-size: 0.75em;
-				letter-spacing: 0.04em;
-				text-decoration: none;
-			}
-			.controls {
-				display: flex;
-				justify-content: center;
-				align-items: flex-end;
-				gap: 0.75em 1.5em;
-				margin-bottom: 0.9em;
-				flex-wrap: wrap;
-			}
-			.control {
-				display: flex;
-				flex-direction: column;
-				gap: 0.35em;
-				min-width: 0;
-			}
-			.control-label {
-				font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-				font-size: 0.62em;
-				letter-spacing: 0.14em;
-				text-transform: uppercase;
-				color: rgba(255, 255, 255, 0.5);
-			}
-			.controls button,
-			.color-picker select,
-			.search input,
-			.copy-link,
-			.details-toggle {
-				background: rgba(255, 255, 255, 0.05);
-				border: 1px solid rgba(255, 255, 255, 0.18);
-				color: rgba(255, 255, 255, 0.85);
-				font-family: 'Source Serif', Georgia, serif;
-				font-size: 0.85em;
-				letter-spacing: 0.02em;
-				padding: 0.5em 1em;
-			}
-			.controls button {
-				cursor: pointer;
-				transition: all 0.15s ease;
-			}
-			.controls button:hover,
-			.copy-link:hover,
-			.details-toggle:hover {
-				color: var(--accent);
-			}
-			.controls button.active {
-				background: rgba(251, 191, 36, 0.12);
-				border-color: var(--accent);
-				color: var(--accent);
-			}
-			.details-toggle {
-				cursor: pointer;
-				white-space: nowrap;
-			}
-			.details-toggle::before {
-				content: '';
-				display: inline-block;
-				width: 0.7em;
-				height: 0.7em;
-				margin-right: 0.45em;
-				border: 1px solid currentColor;
-				border-radius: 2px;
-				vertical-align: -0.05em;
-			}
-			.details-toggle[aria-pressed='true']::before {
-				background: var(--accent);
-				border-color: var(--accent);
-			}
-			.control-group {
-				display: flex;
-			}
-			.control-group button {
-				margin-left: -1px;
-			}
-			.control-group button:first-child {
-				margin-left: 0;
-			}
-			.color-picker,
-			.color-picker select {
-				max-width: 100%;
-			}
-			.color-picker select {
-				cursor: pointer;
-				min-width: 16em;
-			}
-			.color-picker select:focus,
-			.search input:focus {
-				outline: none;
-				border-color: var(--accent);
-			}
-			.color-picker option,
-			.color-picker optgroup {
-				background: #0a0f1e;
-				color: #f0f0f0;
-			}
-			.finder {
-				display: flex;
-				justify-content: center;
-				gap: 0.5em;
-				margin-bottom: 0.75em;
-			}
-			.search {
-				position: relative;
-				flex: 1 1 auto;
-				max-width: 22em;
-			}
-			.search input {
-				width: 100%;
-				box-sizing: border-box;
-			}
-			.copy-link {
-				cursor: pointer;
-				white-space: nowrap;
-			}
-			.search-results {
-				position: absolute;
-				z-index: 300;
-				left: 0;
-				right: 0;
-				top: 100%;
-				margin: 2px 0 0;
-				padding: 0.25em 0;
-				list-style: none;
-				background: rgba(5, 10, 25, 0.97);
-				border: 1px solid rgba(255, 255, 255, 0.15);
-				max-height: 18em;
-				overflow-y: auto;
-			}
-			.search-results :global(li) {
-				margin: 0;
-				padding: 0.3em 0.75em;
-				font-size: 0.8em;
-				color: rgba(255, 255, 255, 0.85);
-				cursor: pointer;
-			}
-			.search-results :global(li.active),
-			.search-results :global(li:hover) {
-				background: rgba(251, 191, 36, 0.12);
-				color: var(--accent);
-			}
-			.map {
-				position: relative;
-				width: 100%;
-				background: #21262f;
-				border-radius: 6px;
-				overflow: hidden;
-			}
-			.map canvas {
-				display: block;
-				width: 100%;
-			}
-			.map #map-base {
-				position: relative;
-				z-index: 1;
-				touch-action: pan-x pan-y;
-				cursor: grab;
-			}
-			.map #map-terrain {
-				z-index: 0;
-			}
-			.map #map-overlay {
-				z-index: 2;
-			}
-			.map canvas + canvas {
-				position: absolute;
-				inset: 0;
-				pointer-events: none;
-			}
-			.zoom-controls {
-				position: absolute;
-				top: 8px;
-				right: 8px;
-				display: flex;
-				flex-direction: column;
-				gap: 4px;
-				z-index: 3;
-			}
-			.zoom-controls button {
-				width: 30px;
-				height: 30px;
-				background: rgba(5, 10, 25, 0.85);
-				border: 1px solid rgba(255, 255, 255, 0.2);
-				color: rgba(255, 255, 255, 0.85);
-				font-size: 16px;
-				line-height: 1;
-				cursor: pointer;
-			}
-			.zoom-controls button:hover {
-				color: var(--accent);
-				border-color: var(--accent);
-			}
-			.map-hint {
-				text-align: center;
-				font-size: 0.7em;
-				color: rgba(255, 255, 255, 0.4);
-				margin: 0.4em 0 0;
-			}
-			.loading {
-				text-align: center;
-				color: rgba(255, 255, 255, 0.4);
-				padding: 3em 0;
-				font-style: italic;
-			}
-			.legend {
-				position: absolute;
-				right: 10px;
-				bottom: 10px;
-				z-index: 3;
-				display: flex;
-				align-items: center;
-				gap: 0.35em 0.6em;
-				flex-wrap: wrap;
-				max-width: min(22em, calc(100% - 20px));
-				box-sizing: border-box;
-				padding: 0.55em 0.85em;
-				background: rgba(14, 18, 26, 0.86);
-				border: 1px solid rgba(255, 255, 255, 0.12);
-				border-radius: 6px;
-				font-size: 0.72em;
-				color: rgba(255, 255, 255, 0.7);
-				pointer-events: none;
-			}
-			.legend :global(.legend-title) {
-				flex-basis: 100%;
-				color: #fff;
-				font-weight: 600;
-			}
-			.legend :global(.legend-item:last-child) {
-				flex-basis: 100%;
-			}
-			.legend:empty {
-				display: none;
-			}
-			.legend :global(.legend-item) {
-				display: flex;
-				align-items: center;
-				gap: 0.3em;
-			}
-			.legend :global(.legend-bar) {
-				width: 8em;
-				height: 10px;
-				border-radius: 2px;
-				border: 1px solid rgba(255, 255, 255, 0.1);
-			}
-			.legend :global(.legend-swatch) {
-				width: 12px;
-				height: 12px;
-				border-radius: 2px;
-				border: 1px solid rgba(255, 255, 255, 0.15);
-			}
-			.selection {
-				text-align: center;
-				font-size: 0.85em;
-				color: rgba(255, 255, 255, 0.75);
-				margin: 0.6em 0 0;
-			}
-			.selection :global(strong) {
-				color: var(--accent);
-			}
-			.tooltip {
-				position: absolute;
-				background: rgba(5, 10, 25, 0.92);
-				border: 1px solid rgba(255, 255, 255, 0.15);
-				border-radius: 4px;
-				padding: 0.5em 0.75em;
-				font-size: 0.8em;
-				color: #f0f0f0;
-				pointer-events: none;
-				opacity: 0;
-				transition: opacity 0.15s ease;
-				z-index: 200;
-			}
-			.tooltip :global(.tt-name) {
-				font-weight: 600;
-				margin-bottom: 0.2em;
-			}
-			.tooltip :global(.tt-value) {
-				color: rgba(255, 255, 255, 0.65);
-				font-size: 0.9em;
-			}
-			.story {
-				margin-top: 2em;
-				padding-top: 1.5em;
-				border-top: 1px dotted rgba(255, 255, 255, 0.1);
-			}
-			.story h2 {
-				font-size: 1.2em;
-				font-variant: small-caps;
-				margin-bottom: 0.75em;
-			}
-			.story p,
-			.story li {
-				font-size: 0.92em;
-				color: rgba(255, 255, 255, 0.8);
-				line-height: 1.65;
-			}
-			.big {
-				color: var(--accent);
-				font-weight: 650;
-			}
-			.note {
-				font-size: 0.8em !important;
-				color: rgba(255, 255, 255, 0.45) !important;
-			}
-			@media (max-width: 720px) {
-				.controls {
-					gap: 0.6em;
-				}
-				.control {
-					flex-basis: 100%;
-				}
-				.control-group button {
-					flex: 1 1 0;
-					padding-left: 0.4em;
-					padding-right: 0.4em;
-				}
-				.color-picker select {
-					width: 100%;
-					min-width: 0;
-				}
-				.search {
-					max-width: none;
-				}
-				.finder {
-					flex-wrap: wrap;
-				}
-				main {
-					padding-left: 0.4em;
-					padding-right: 0.4em;
-				}
-				.glass-card {
-					padding: 1em 0.6em;
-				}
-				.legend {
-					position: static;
-					max-width: none;
-					border-width: 1px 0 0;
-					border-radius: 0;
-					font-size: 0.68em;
-				}
-			}
-		</style>
-	</head>
-	<body>
-		<Header />
-		<main>
-			<div class="glass-card">
-				<div class="header">
-					<h1>{t.h1}</h1>
-					<p class="subtitle">{t.subtitle}</p>
-					<a id="lang-switch" class="lang-switch" href={t.switchTo.href} hreflang={t.switchTo.lang} lang={t.switchTo.lang}>{t.switchTo.label}</a>
-				</div>
-
-				<div class="controls">
-					<div class="control">
-						<span class="control-label" id="size-label">{t.sizeLabel}</span>
-						<div class="control-group" role="group" aria-labelledby="size-label">
-							<button data-shape="land">{t.shape.land}</button>
-							{available.map((name) => <button data-shape={name}>{t.shape[name as 'people' | 'empty']}</button>)}
-						</div>
-					</div>
-					<label class="control color-picker">
-						<span class="control-label">{t.colorLabel}</span>
-						<select id="color-select">
-							<option value="density">{t.density}</option>
-							<option value="municipio">{t.municipio}</option>
-							{groups.map((g) => (
-								<optgroup label={g}>
-									{variables.variables.filter((v) => groupOf(v) === g).map((v) => <option value={v.id}>{label(v)}</option>)}
-								</optgroup>
-							))}
-						</select>
-					</label>
-				</div>
-
-				<div class="finder">
-					<div class="search">
-						<input id="search" type="search" placeholder={t.search} autocomplete="off" spellcheck="false" aria-label={t.search} aria-controls="search-results" />
-						<ul id="search-results" class="search-results" role="listbox" hidden></ul>
-					</div>
-					<button id="details" class="details-toggle" type="button" aria-pressed="true">{t.details}</button>
-					<button id="copy-link" class="copy-link" type="button">{t.copy}</button>
-				</div>
-
-				<div class="map" id="map" data-strings={JSON.stringify(client)}>
-					<div class="loading" id="loading">{t.loading}</div>
-					<canvas id="map-base" role="img" aria-label={t.canvas}></canvas>
-					<canvas id="map-terrain" aria-hidden="true"></canvas>
-					<canvas id="map-overlay" aria-hidden="true"></canvas>
-					<div class="zoom-controls">
-						<button id="zoom-in" type="button" aria-label="+">+</button>
-						<button id="zoom-out" type="button" aria-label="−">−</button>
-						<button id="zoom-reset" type="button" aria-label="⟲">⟲</button>
-					</div>
-					<div id="legend" class="legend"></div>
-				</div>
-				<p class="map-hint">{t.hint}</p>
-				<p id="selection" class="selection" aria-live="polite" hidden></p>
-				<div class="tooltip" id="tooltip"></div>
-
-				{es ? (
-					<div class="story">
-						<h2>Lo que revela la ciudad</h2>
-						<p>
-							La mitad de la población urbana del área metropolitana de Monterrey vive en el{' '}
-							<span class="big">{facts.half_people_land_pct}%</span> de su suelo urbano. Cambia de "Territorio" a
-							"Personas" y mira cómo se encogen los parques industriales y las orillas poco pobladas, mientras las zonas
-							más densas crecen para ocupar su lugar.
-						</p>
-						<p>
-							El censo cuenta <span class="big">{fmt(facts.empty_homes)}</span> viviendas deshabitadas en estas AGEB:
-							casas que existen pero donde no vive nadie. No se reparten por igual.
-						</p>
-						<ul>
-							{facts.empty_top.map((m) => (
-								<li>
-									<strong>{m.municipio}</strong> concentra el {m.empty_share_pct}% de las viviendas deshabitadas del área
-									metropolitana y el {m.people_share_pct}% de su población.
-								</li>
-							))}
-						</ul>
-						<p>
-							En <span class="big">{fmt(facts.tracts_over_30pct_empty)}</span> AGEB, más del 30% de las viviendas están
-							deshabitadas.
-							{available.includes('empty') && ' Cambia a "Viviendas deshabitadas" para ver la ciudad del tamaño de ellas.'}
-						</p>
-
-						<h2>Cómo se hizo</h2>
-						<p>
-							Los límites son las AGEB urbanas del Marco Geoestadístico de INEGI hecho para el Censo 2020; los datos vienen
-							de los resultados por AGEB y manzana urbana de Nuevo León. El área metropolitana son los 18 municipios de la
-							Zona Metropolitana de Monterrey según la delimitación de 2015, la que el INEGI usa en los resultados del
-							Censo 2020. Cada AGEB se compara con la cifra oficial de su municipio. Las AGEB
-							tienen claves, no nombres de colonia, así que se identifican por clave y municipio.
-						</p>
-						<p>
-							Todas las formas comparten una sola topología, para que la ciudad pueda transformarse entre ellas, y cada una
-							se calculó con el algoritmo de flujo de Gastner, Seguy y More. Los criterios de calidad se fijaron antes de
-							ver cualquier resultado: error de área mediano de máximo {gates.median_pct}%, 90% de las AGEB dentro de
-							{gates.p90_pct}% y traslape de máximo {gates.overlap_pct}% del mapa. Una forma solo aparece aquí si los
-							cumple todos.
-						</p>
-						<ul>
-							<li>
-								<strong>Personas:</strong> error de área mediano de {people.median_pct}%, 90% de las AGEB dentro de
-								{people.p90_pct}% y traslape de {people.overlap_pct}% del mapa. Las AGEB con menos de
-								{fmt(Math.round(people.floor_value))} habitantes ({fmt(people.tracts_floored)} AGEB, casi todas industriales
-								o sin viviendas) se dibujan con ese tamaño mínimo, que ocupa el {people.floor_extra_map_share_pct}% del mapa.
-							</li>
-							<li>
-								<strong>Viviendas deshabitadas:</strong>{' '}
-								{empty.passes_gates
-									? `error de área mediano de ${empty.median_pct}%, 90% de las AGEB dentro de ${empty.p90_pct}% y traslape de ${empty.overlap_pct}% del mapa. INEGI no publica la cifra de ${fmt(empty.unknown_tracts)} AGEB; se dibujan con el tamaño mínimo, junto con las que tienen menos de ${fmt(Math.round(empty.floor_value))} viviendas deshabitadas (${empty.floor_extra_map_share_pct}% del mapa).`
-									: 'no pasó los criterios de calidad en esta versión, así que no se muestra como forma.'}
-							</li>
-							<li>
-								El gris significa que la AGEB no tiene dato: INEGI reserva las cifras pequeñas para proteger la privacidad,
-								y algunas AGEB no tienen viviendas ni habitantes. En viviendas deshabitadas, {fmt(facts.empty_suppressed)} AGEB
-								tienen una cifra reservada ({fmt(empty.unknown_tracts)} la de viviendas deshabitadas y {fmt(withheldTotalOnly)}
-								el total de viviendas) y {fmt(facts.tracts_without_homes)} no tienen viviendas.
-							</li>
-							<li>
-								La AGEB peor ajustada, con {fmt(worst.people)} habitantes en {worst.municipio}, se dibuja con el
-								{people.worst_tract_area_share_pct}% del mapa, más que su proporción: una mota de unos cuantos píxeles.
-							</li>
-						</ul>
-						<p>
-							Montañas, ríos, avenidas y lugares se mueven con el mapa. Cada esquina de AGEB existe en todas las formas,
-							así que los triángulos entre esquinas llevan cada punto de una calle o un río a donde el cartograma movió su
-							entorno: una esquina que se deja fuera cae a menos de {warpP95.toFixed(1)} px de su lugar real (el 95% de
-							ellas, en un mapa de 1,000 px). Más allá de las AGEB, ese movimiento se extiende de forma suave.
-							{plainGround.length > 0 &&
-								` El relieve solo se dibuja donde ese estiramiento se pliega en menos del ${basemapMetrics.gates.visible_folded_frame_pct}% del suelo visible; ${plainGround.map((s) => `"${t.shape[s as 'people' | 'empty']}"`).join(' y ')} aprieta demasiado los huecos angostos entre AGEB, así que muestra suelo liso.`}
-						</p>
-						<p class="note">
-							Datos: INEGI, Censo de Población y Vivienda 2020 (resultados por AGEB y manzana urbana; Marco
-							Geoestadístico). Definición metropolitana: la de SEDATU, CONAPO e INEGI con base en la Encuesta Intercensal 2015; su
-							publicación posterior, Metrópolis de México 2020, deja fuera a Abasolo e Hidalgo. Algoritmo:
-							Gastner, Seguy y More (2018), PNAS. Hecho con el mismo proceso que el
-							<a href="/cartogram">cartograma de México</a> (en inglés). Calles: INEGI. Ríos: © colaboradores de
-							OpenStreetMap (ODbL). Relieve: Copernicus DEM GLO-90, © DLR e.V. 2010-2014 y © Airbus Defence and Space GmbH
-							2014-2018, provisto bajo COPERNICUS por la Unión Europea y la ESA. Lugares: Wikidata.
-						</p>
-						<p class="note">
-							Corrección del 29 de noviembre de 2026: los porcentajes de viviendas deshabitadas y de uso temporal se
-							dividían entre un total que deja fuera las viviendas habitadas donde el censo no logró una entrevista,
-							así que salían más altos. Ahora se dividen entre todas las viviendas particulares, el total que publica el INEGI.
-							Los conteos y la forma del mapa no cambiaron.
-						</p>
-					</div>
-				) : (
-					<div class="story">
-						<h2>What the city reveals</h2>
-						<p>
-							Half of metro Monterrey's urban residents live on <span class="big">{facts.half_people_land_pct}%</span> of
-							its urban land. Switch from "Land" to "People" and watch the industrial parks and the sparsely built edges
-							shrink, while the dense neighborhoods swell to take their place.
-						</p>
-						<p>
-							The census counts <span class="big">{fmt(facts.empty_homes)}</span> empty homes in these tracts: houses
-							that exist but shelter no one. They don't fall evenly.
-						</p>
-						<ul>
-							{facts.empty_top.map((m) => (
-								<li>
-									<strong>{m.municipio}</strong> holds {m.empty_share_pct}% of the metro's empty homes and{' '}
-									{m.people_share_pct}% of its people.
-								</li>
-							))}
-						</ul>
-						<p>
-							In <span class="big">{fmt(facts.tracts_over_30pct_empty)}</span> tracts, more than 30% of homes are empty.
-							{available.includes('empty') && ' Switch to "Empty homes" to see the city sized by them instead.'}
-						</p>
-
-						<h2>How it was built</h2>
-						<p>
-							Boundaries are INEGI's urban census tracts (AGEB) from the Marco Geoestadistico made for the 2020 census;
-							values come from the census by tract and block for Nuevo Leon. The metro area is the 18 municipios of the
-							Zona Metropolitana de Monterrey in the 2015 delimitation, the one INEGI's 2020 census results use. Each
-							tract is compared with its own municipio's official figure.
-							Census tracts have codes, not neighborhood names, so tracts are labeled by code and municipio.
-						</p>
-						<p>
-							Every shape shares one topology, so the city can morph between them, and each was computed with the
-							Gastner-Seguy-More flow-based algorithm. Quality gates were written down before any result was seen: median
-							area error at most {gates.median_pct}%, 90% of tracts within {gates.p90_pct}%, overlap at most
-							{gates.overlap_pct}% of the map. A shape only appears here if it passes them all.
-						</p>
-						<ul>
-							<li>
-								<strong>People:</strong> median area error {people.median_pct}%, 90% of tracts within {people.p90_pct}%,
-								overlap {people.overlap_pct}% of the map. Tracts with fewer than {fmt(Math.round(people.floor_value))}
-								residents ({fmt(people.tracts_floored)} tracts, mostly industrial or without homes) are drawn at that
-								minimum size, which takes {people.floor_extra_map_share_pct}% of the map.
-							</li>
-							<li>
-								<strong>Empty homes:</strong>{' '}
-								{empty.passes_gates
-									? `median area error ${empty.median_pct}%, 90% of tracts within ${empty.p90_pct}%, overlap ${empty.overlap_pct}% of the map. INEGI does not publish the count for ${fmt(empty.unknown_tracts)} tracts; they are drawn at the minimum size, with the tracts below ${fmt(Math.round(empty.floor_value))} empty homes (${empty.floor_extra_map_share_pct}% of the map).`
-									: "did not pass the quality gates in this build, so it isn't shown as a shape."}
-							</li>
-							<li>
-								Gray means a tract has no value: INEGI withholds small counts to protect privacy, and some tracts have no
-								homes or residents at all. For empty homes, {fmt(facts.empty_suppressed)} tracts have a withheld count
-								({fmt(empty.unknown_tracts)} withhold the empty-home count, {fmt(withheldTotalOnly)} the total number of
-								homes) and {fmt(facts.tracts_without_homes)} have no homes.
-							</li>
-							<li>
-								The worst-fitting tract, home to {fmt(worst.people)} people in {worst.municipio}, is drawn at
-								{people.worst_tract_area_share_pct}% of the map, larger than its share: a speck of a few pixels.
-							</li>
-						</ul>
-						<p>
-							Mountains, rivers, avenues and places move with the map. Every tract corner exists in each shape, so the
-							triangles between corners carry each point of a street or river to where the cartogram moved its
-							surroundings: a corner left out of them still lands within {warpP95.toFixed(1)} px of its true place (95% of
-							them, on a 1,000-px map). Beyond the tracts, that movement is extended smoothly.
-							{plainGround.length > 0 &&
-								` Terrain is drawn only where that stretch folds less than ${basemapMetrics.gates.visible_folded_frame_pct}% of the visible ground; ${plainGround.map((s) => `"${t.shape[s as 'people' | 'empty']}"`).join(' and ')} squeezes the narrow gaps between tracts too hard for that, so it shows plain ground.`}
-						</p>
-						<p class="note">
-							Data: INEGI, Censo de Poblacion y Vivienda 2020 (census by urban tract and block; Marco Geoestadistico).
-							Metro definition: the one by SEDATU, CONAPO and INEGI based on the Encuesta Intercensal 2015; their later
-							publication, Metropolis de Mexico 2020, leaves out Abasolo and Hidalgo. Algorithm: Gastner, Seguy and More
-							(2018), PNAS. Built with the same pipeline as the <a href="/cartogram">Mexico cartogram</a>. Streets: INEGI.
-							Rivers: © OpenStreetMap contributors (ODbL). Terrain: Copernicus DEM GLO-90, © DLR e.V. 2010-2014 and ©
-							Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA. Places:
-							Wikidata.
-						</p>
-						<p class="note">
-							Correction, 29 November 2026: the shares of empty homes and of homes for occasional use were divided by
-							a total that leaves out the inhabited homes where the census got no interview, so they read too high.
-							They are now divided by all private homes, the total INEGI publishes. The counts and the map's shapes did not change.
-						</p>
-					</div>
-				)}
+<Page
+	title={t.title}
+	description={t.description}
+	keywords={t.keywords}
+	image={new URL('/monterrey.png', Astro.site)}
+	imageAlt={imageAlt}
+	map={{ place: 'Monterrey' }}
+>
+	<link slot="head" rel="preload" as="fetch" href={topoUrl} crossorigin />
+	<MapExplorer map="city" title={t.h1} intro={t.subtitle} canvas={t.canvas} imageAlt={imageAlt}
+		search={t.search} hint={t.hint} data={{ 'data-strings': JSON.stringify(client), 'data-homes': JSON.stringify(homes) }}>
+		<Fragment slot="related">
+			{' '}<a id="compare-homes" href={housingPages[lang] + '#municipios'}>
+				{es ? 'Comparar viviendas deshabitadas por municipio' : 'Compare empty homes by municipio'}
+			</a>
+		</Fragment>
+		<div class="control" slot="controls">
+			<span class="control-label" id="size-label">{t.sizeLabel}</span>
+			<div class="control-group" role="group" aria-labelledby="size-label">
+				<button data-shape="land">{t.shape.land}</button>
+				{available.map((name) => <button data-shape={name}>{t.shape[name as 'people' | 'empty']}</button>)}
 			</div>
-		</main>
-		<Footer />
+		</div>
+		<Fragment slot="colors">
+			<option value="density">{t.density}</option>
+			<option value="municipio">{t.municipio}</option>
+		</Fragment>
+		<button slot="toggle" id="details" type="button" aria-pressed="true">{t.details}</button>
+	</MapExplorer>
 
-		<script>
-			import * as d3 from 'd3';
-			import topoUrl from '../assets/monterrey-cartogram/monterrey.topo.json?url';
-			import basemapUrl from '../assets/monterrey-cartogram/basemap.json?url';
-			import terrainUrl from '../assets/monterrey-cartogram/terrain.webp?url';
-			import variables from '../assets/monterrey-cartogram/variables.json';
+	{es ? (
+		<div class="map-story prose">
+			<h2>Lo que revela la ciudad</h2>
+			<p>
+				En 2020, la mitad de la población urbana del área metropolitana de Monterrey vivía en el{' '}
+				<span class="big">{facts.half_people_land_pct}%</span> de su suelo urbano. Cambia de "Territorio" a
+				"Personas" y mira cómo se encogen los parques industriales y las orillas poco pobladas, mientras las zonas
+				más densas crecen para ocupar su lugar.
+			</p>
+			<p>
+				Las cifras publicadas por AGEB urbana suman <span class="big">{fmt(facts.empty_homes)}</span> viviendas
+				deshabitadas. El total de los {housing.metro.municipios} municipios fue
+				de <strong>{fmt(housing.metro.empty)}</strong> e incluye las zonas rurales y las cifras reservadas
+				por AGEB. Deshabitada no significa abandonada.{' '}
+				<a href={housingPages.es + '#datos'}>Descargar las dos tablas del censo</a>.
+			</p>
+			<ul>
+				{facts.empty_top.map((m) => (
+					<li>
+						<strong>{m.municipio}</strong> reunió el {m.empty_share_pct}% de las viviendas deshabitadas
+						con cifra publicada por AGEB y el {m.people_share_pct}% de la población urbana del mapa.
+					</li>
+				))}
+			</ul>
+			<p>
+				En <span class="big">{fmt(facts.tracts_over_30pct_empty)}</span> AGEB, más del 30% de las viviendas estaban
+				deshabitadas.
+				{available.includes('empty') && ' Cambia a "Viviendas deshabitadas" para ver cuánto representa cada AGEB en el total publicado.'}
+			</p>
 
-			type Ring = Record<string, Float32Array>;
-			type Tract = {
-				index: number;
-				id: string;
-				code: string;
-				municipio: string;
-				population: number;
-				rings: number[][];
-				stitched: Record<string, number[][][]>;
-				screen: Ring[];
-				box: Record<string, number[]>;
-				areaKm2: number;
-			};
-			type Variable = (typeof variables.variables)[number];
+			<h2>¿Qué significa una zona gris?</h2>
+			<p>
+				Al mostrar el porcentaje de viviendas deshabitadas, el gris indica que no se puede calcular.
+				En {fmt(facts.empty_suppressed)} AGEB el INEGI reservó una de las cifras necesarias y en
+				{' '}{fmt(facts.tracts_without_homes)} no había viviendas. El cero tiene su propio color.
+			</p>
+			<p>
+				En <a href={smallTract}>esta AGEB de Santa Catarina</a> vivían {fmt(example.people)} personas.
+				El INEGI reservó el número de viviendas deshabitadas. El mapa le asigna un espacio mínimo
+				para poder encontrarla. Su tamaño no permite deducir la cifra reservada.
+			</p>
+			<CensusDownloads map="city" />
+			<details>
+				<summary>Cómo se hizo el mapa y qué tan preciso es</summary>
+				<p>
+					El mapa reúne las {fmt(facts.tracts)} AGEB urbanas de los {housing.metro.municipios} municipios de la
+					delimitación metropolitana de 2015 que usó el INEGI para el Censo 2020. Las AGEB se identifican por
+					clave y municipio. Sus límites pueden diferir de los de una colonia.
+				</p>
+				<p>
+					Cada frontera se dibuja una sola vez para las dos AGEB que la comparten.
+					Puedes probarlo a escala municipal <a href={border.es}>con Guadalupe y Juárez</a>. El cálculo ajusta las áreas
+					y revisa las tres transiciones para que los límites no se crucen. En el archivo final no se detectaron
+					traslapes. El error compara cada área con su objetivo después de aplicar el mínimo.
+				</p>
+				<ul>
+					<li>
+						<strong>Personas.</strong> Las {fmt(people.tracts_floored)} AGEB con menos de {fmt(Math.ceil(people.floor_value))}
+						habitantes reciben el tamaño mínimo. El espacio adicional representa el {people.floor_extra_map_share_pct}% del mapa.
+						El mayor error relativo fue del {fmt(people.max_pct)}%.
+					</li>
+					<li>
+						<strong>Viviendas deshabitadas.</strong> El mínimo se asigna a {fmt(empty.tracts_floored)} AGEB con
+						menos de {fmt(Math.ceil(empty.floor_value))} viviendas deshabitadas o sin cifra publicada.
+						Añade el {empty.floor_extra_map_share_pct}% de la superficie. El mayor error relativo fue del {fmt(empty.max_pct)}%.
+					</li>
+				</ul>
+				<p>
+					En {fmt(empty.unknown_tracts)} AGEB se reservó el número de viviendas deshabitadas y en otras
+					{' '}{fmt(withheldTotalOnly)} faltó el total de viviendas. Los porcentajes municipales usan los totales
+					oficiales del municipio completo.
+				</p>
+				<p>
+					Las calles, los ríos y el relieve siguen los puntos de las AGEB. Para medir el ajuste se apartó una
+					muestra de puntos. En un mapa de 1,000 píxeles de ancho, el 95% quedó a menos de {warpBound} píxeles
+					de su posición en el cartograma. El relieve es aproximado y puede plegarse en zonas pequeñas.
+				</p>
+				<p class="note">
+					<a href="https://www.inegi.org.mx/programas/ccpv/2020/">INEGI, Censo de Población y Vivienda 2020</a>,
+					resultados por AGEB y manzana urbana de Nuevo León, Marco Geoestadístico y calles. La delimitación de
+					SEDATU, CONAPO e INEGI de 2015 incluye a Abasolo e Hidalgo. Metrópolis de México 2020 los excluye.
+					El cálculo de las áreas se comparte con el <a href={mexico.es}>cartograma de México</a>.
+					Ríos de © colaboradores de OpenStreetMap (ODbL). Relieve de Copernicus DEM GLO-90, © DLR e.V. 2010–2014
+					y © Airbus Defence and Space GmbH 2014–2018, provisto bajo COPERNICUS por la Unión Europea y la ESA.
+					Lugares de Wikidata.
+				</p>
+			</details>
+			<p class="note">
+				El 29 de noviembre de 2026 se corrigieron los porcentajes de viviendas deshabitadas y de uso temporal.
+				El total anterior excluía las viviendas habitadas donde no se logró una entrevista y daba porcentajes
+				demasiado altos. Desde entonces se usan todas las viviendas particulares. Esa corrección mantuvo los conteos originales.
+			</p>
+		</div>
+	) : (
+		<div class="map-story prose">
+			<h2>What the city reveals</h2>
+			<p>
+				In 2020, half of metro Monterrey's urban residents lived on <span class="big">{facts.half_people_land_pct}%</span> of
+				its urban land. Switch from "Land" to "People" and watch the industrial parks and the sparsely built edges
+				shrink, while the dense neighborhoods swell to take their place.
+			</p>
+			<p>
+				The published counts for urban tracts add up to <span class="big">{fmt(facts.empty_homes)}</span> empty
+				homes. The full total for the {housing.metro.municipios} municipios was <strong>{fmt(housing.metro.empty)}</strong>,
+				including rural areas and counts withheld at tract level. The census couldn't tell whether those homes
+				were abandoned.{' '}
+				<a href={housingPages.en + '#datos'}>Download the two census tables</a>.
+			</p>
+			<ul>
+				{facts.empty_top.map((m) => (
+					<li>
+						<strong>{m.municipio}</strong> accounted for {m.empty_share_pct}% of the empty homes with
+						published tract counts and {m.people_share_pct}% of the urban population on this map.
+					</li>
+				))}
+			</ul>
+			<p>
+				In <span class="big">{fmt(facts.tracts_over_30pct_empty)}</span> tracts, more than 30% of homes were empty in 2020.
+				{available.includes('empty') && ' Switch to "Empty homes" to size each tract by its published count.'}
+			</p>
 
-			const PAD = 8;
-			const MORPH_MS = 1200;
-			const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-			const NOT_PUBLISHED = '#3b4150';
+			<h2>What does gray mean?</h2>
+			<p>
+				When color shows the share of empty homes, gray means the share can’t be calculated.
+				INEGI withheld a count in {fmt(facts.empty_suppressed)} tracts, and {fmt(facts.tracts_without_homes)}
+				tracts had no homes. Zero has its own color.
+			</p>
+			<p>
+				<a href={smallTract}>This tract in Santa Catarina</a> had {fmt(example.people)} residents.
+				INEGI withheld the number of empty homes. The map gives the tract a minimum size so you can
+				still find it. You can’t infer the missing count from its size.
+			</p>
+			<CensusDownloads map="city" />
+			<details>
+				<summary>How the map works and how close it gets</summary>
+				<p>
+					The map covers {fmt(facts.tracts)} urban census tracts (AGEB) in the {housing.metro.municipios} municipios
+					of the 2015 metro area used in INEGI’s 2020 census results. Each tract has a code and a municipio.
+					Its borders can differ from the boundaries of a neighborhood.
+				</p>
+				<p>
+					Neighbors share a single border. Try it at municipio scale <a href={border.en}>with Guadalupe and Juárez</a>.
+					The calculation adjusts areas and checks for crossing borders
+					throughout all three transitions. No overlap was detected in the saved file. The error compares a
+					tract’s area with its target after applying the minimum.
+				</p>
+				<ul>
+					<li>
+						<strong>People.</strong> The {fmt(people.tracts_floored)} tracts with fewer than {fmt(Math.ceil(people.floor_value))}
+						residents receive the minimum size. The extra space accounts for {people.floor_extra_map_share_pct}% of the map.
+						The largest relative error was {fmt(people.max_pct)}%.
+					</li>
+					<li>
+						<strong>Empty homes.</strong> The {fmt(empty.tracts_floored)} tracts with fewer than {fmt(Math.ceil(empty.floor_value))}
+						empty homes or no published count receive the minimum. It adds {empty.floor_extra_map_share_pct}% of the map’s
+						area. The largest relative error was {fmt(empty.max_pct)}%.
+					</li>
+				</ul>
+				<p>
+					INEGI withheld the number of empty homes in {fmt(empty.unknown_tracts)} tracts. In another
+					{' '}{fmt(withheldTotalOnly)}, the total number of homes was unavailable. Municipal percentages use the
+					official totals for each whole municipio.
+				</p>
+				<p>
+					Streets, rivers and terrain follow the points along tract borders. To check the fit, the test left out a
+					sample of points. On a map 1,000 pixels wide, 95% landed within {warpBound} pixels of their positions
+					on the cartogram. The terrain is approximate and can fold in small areas.
+				</p>
+				<p class="note">
+					<a href="https://www.inegi.org.mx/programas/ccpv/2020/" lang="es">INEGI, Censo de Población y Vivienda 2020</a>,
+					urban tract and block results for Nuevo León, Marco Geoestadístico and streets. The 2015 metro area
+					defined by SEDATU, CONAPO and INEGI includes Abasolo and Hidalgo. Metrópolis de México 2020 excludes them.
+					The <a href={mexico.en}>Mexico cartogram</a> uses the same method. Rivers © OpenStreetMap contributors (ODbL).
+					Terrain from Copernicus DEM GLO-90, © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018,
+					provided under COPERNICUS by the European Union and ESA. Places from Wikidata.
+				</p>
+			</details>
+			<p class="note">
+				On November 29, 2026, the percentages of empty homes and homes for occasional use were corrected.
+				The earlier denominator left out occupied homes where the census got no interview, making the shares
+				too high. Both now use all private homes. That correction preserved the original counts.
+			</p>
+		</div>
+	)}
+</Page>
 
-			const container = document.getElementById('map')!;
-			const S = JSON.parse(container.dataset.strings!);
-			const es = S.lang === 'es';
-			const base = document.getElementById('map-base') as HTMLCanvasElement;
-			const overlay = document.getElementById('map-overlay') as HTMLCanvasElement;
-			const terrainCanvas = document.getElementById('map-terrain') as HTMLCanvasElement;
-			const tooltip = d3.select('#tooltip');
-			const vars = new Map<string, Variable>(variables.variables.map((v) => [v.id, v]));
-			const munNames = variables.municipios as Record<string, string>;
-			const munCodes = Object.keys(munNames);
-			const munColor = d3.scaleOrdinal<string, string>(munCodes, d3.quantize((k) => d3.interpolateSinebow(k * 0.9), munCodes.length));
-			const rateScales = new Map(variables.variables.map((v) =>
-				[v.id, d3.scaleSequential(d3.interpolateYlGnBu).domain(v.domain as [number, number]).clamp(true)]));
-			const densityScale = d3.scaleSequentialLog(d3.interpolateYlOrRd).domain([500, 30000]).clamp(true);
-			const num = (n: number) => n.toLocaleString(S.locale);
-			const labelOf = (v: Variable) => (es ? v.label_es : v.label);
-
-			let shapeNames: string[] = ['land'];
-			let from = 'land';
-			let to = 'land';
-			let t = 1;
-			let colorVar = 'empty';
-			let tracts: Tract[] = [];
-			let lines: Record<'tract' | 'municipio' | 'outline', { coords: Record<string, number[][][]>; screen: Ring[] }>;
-			let hovered: Tract | null = null;
-			let selected: Tract | null = null;
-			let selectedMun: string | null = null;
-			let timer: d3.Timer | null = null;
-			let width = 0;
-			let height = 0;
-			let zoomT = d3.zoomIdentity;
-			let targetShape = 'people';
-			let fits: Record<string, d3.GeoIdentityTransform> = {};
-
-			// City references (terrain, rivers, avenues, places, names), moved into every shape by the same warp
-			// as the tracts: see scripts/cartogram/basemap.py. They load after the tracts and never block them.
-			type RefLine = { kind: 'river' | 'avenue'; name: string; coords: Record<string, number[][][]>; screen: Ring[]; spots: [number, number][] };
-			type RefPoint = { kind: string; id?: string; label: string; rank: number; coords: Record<string, number[]>; screen: Record<string, number[]> };
-			let refLines: RefLine[] = [];
-			let refPoints: RefPoint[] = [];
-			let terrainShapes = new Set<string>();
-			let showDetails = true;
-			let mesh: { data: Record<string, Float64Array>; uv: Float32Array; index: Uint32Array } | null = null;
-			let terrain: { gl: WebGLRenderingContext; buffers: Record<string, WebGLBuffer>; attrib: Record<string, number>; uniform: Record<string, WebGLUniformLocation | null> } | null = null;
-			const terrainImage = new Image();
-			terrainImage.decoding = 'async';
-			terrainImage.src = terrainUrl;
-
-			const decode = (transform: any, arcs: number[][][]) => {
-				const [sx, sy] = transform.scale;
-				const [tx, ty] = transform.translate;
-				return arcs.map((arc) => {
-					let x = 0, y = 0;
-					return arc.map(([dx, dy]) => [(x += dx) * sx + tx, (y += dy) * sy + ty]);
-				});
-			};
-
-			async function load() {
-				const basemapLoad = fetch(basemapUrl).then((r) => r.json()).catch(() => null);
-				const topo = await fetch(topoUrl).then((r) => r.json());
-				const arcs: Record<string, number[][][]> = { land: decode(topo.transform, topo.arcs) };
-				for (const [name, s] of Object.entries<any>(topo.shapes)) arcs[name] = decode(s.transform, s.arcs);
-				shapeNames = Object.keys(arcs);
-				const geoms = topo.objects.tracts.geometries;
-				const ringArcs = (g: any): number[][] => (g.type === 'Polygon' ? [g.arcs] : g.arcs).flat();
-				const stitch = (shape: string, ring: number[]) => {
-					const out: number[][] = [];
-					for (const i of ring) {
-						const part = i >= 0 ? arcs[shape][i] : arcs[shape][~i].slice().reverse();
-						out.push(...(out.length ? part.slice(1) : part));
-					}
-					return out;
-				};
-				tracts = geoms.map((g: any, index: number) => {
-					const rings = ringArcs(g);
-					const stitched = Object.fromEntries(shapeNames.map((s) => [s, rings.map((r) => stitch(s, r))]));
-					return {
-						index,
-						id: g.properties.id,
-						code: variables.tract_code[index],
-						municipio: variables.tract_municipio[index],
-						population: variables.population[index],
-						rings,
-						stitched,
-						screen: [],
-						box: {},
-						areaKm2: Math.abs(d3.sum(stitched.land, (r) => d3.polygonArea(r as [number, number][]))) / 1e6,
-					};
-				});
-				// Border lines picked per arc by which tracts it separates (never by matching coordinates).
-				const owners = new Map<number, number[]>();
-				geoms.forEach((g: any, gi: number) => {
-					for (const ring of ringArcs(g)) for (const i of ring) {
-						const k = i < 0 ? ~i : i;
-						owners.set(k, [...(owners.get(k) || []), gi]);
-					}
-				});
-				const pick = (keep: (a: number, b: number | undefined) => boolean) => {
-					const ks = [...owners].filter(([, o]) => keep(o[0], o[1])).map(([k]) => k);
-					return { coords: Object.fromEntries(shapeNames.map((s) => [s, ks.map((k) => arcs[s][k])])), screen: [] as Ring[] };
-				};
-				const mun = (gi: number) => variables.tract_municipio[gi];
-				lines = {
-					tract: pick((a, b) => b !== undefined && mun(a) === mun(b)),
-					municipio: pick((a, b) => b !== undefined && mun(a) !== mun(b)),
-					outline: pick((a, b) => b === undefined),
-				};
-
-				document.getElementById('loading')!.remove();
-				applyURL();
-				// Only a new width changes the layout; heights change when the legend or selection text does.
-				new ResizeObserver(() => container.clientWidth !== width && layout()).observe(container);
-				layout();
-				if (targetShape !== 'land' && !reducedMotion) setTimeout(() => morphTo(targetShape), 700);
-				else showShape(targetShape);
-				renderLegend();
-				renderSelection();
-				syncURL();
-				if (selected || selectedMun) setTimeout(zoomToSelection, reducedMotion || targetShape === 'land' ? 0 : 700 + MORPH_MS + 100);
-
-				const basemap = await basemapLoad;
-				if (!basemap) return;
-				setupBasemap(basemap, arcs);
-				projectBasemap();
-				draw();
-				if (terrainImage.complete && terrainImage.naturalWidth) startTerrain();
-				else terrainImage.addEventListener('load', startTerrain, { once: true });
-			}
-
-			const project = (p: any, coords: number[][]) => {
-				const out = new Float32Array(coords.length * 2);
-				coords.forEach((c, i) => {
-					const [x, y] = p(c as [number, number])!;
-					out[2 * i] = x;
-					out[2 * i + 1] = y;
-				});
-				return out;
-			};
-
-			function layout() {
-				width = container.clientWidth;
-				height = Math.round(Math.min(width * (width < 600 ? 1.0 : 0.72), Math.max(320, window.innerHeight * 0.85)));
-				const dpr = window.devicePixelRatio || 1;
-				for (const c of [base, overlay, terrainCanvas]) {
-					c.width = Math.round(width * dpr);
-					c.height = Math.round(height * dpr);
-					c.style.height = `${height}px`;
-				}
-				const extent: [[number, number], [number, number]] = [[PAD, PAD], [width - PAD, height - PAD]];
-				fits = Object.fromEntries(shapeNames.map((s) => [s, d3.geoIdentity().reflectY(true).fitExtent(extent, {
-					type: 'MultiPoint', coordinates: tracts.flatMap((tr) => tr.stitched[s].flat()),
-				} as any)]));
-				const box = (arrays: Float32Array[]) => {
-					let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-					for (const a of arrays) for (let i = 0; i < a.length; i += 2) {
-						x0 = Math.min(x0, a[i]); x1 = Math.max(x1, a[i]);
-						y0 = Math.min(y0, a[i + 1]); y1 = Math.max(y1, a[i + 1]);
-					}
-					return [x0, y0, x1, y1];
-				};
-				for (const tr of tracts) {
-					tr.screen = tr.rings.map((_, k) => Object.fromEntries(shapeNames.map((s) => [s, project(fits[s], tr.stitched[s][k])])));
-					tr.box = Object.fromEntries(shapeNames.map((s) => [s, box(tr.screen.map((r) => r[s]))]));
-				}
-				for (const l of Object.values(lines)) {
-					l.screen = l.coords.land.map((_, k) => Object.fromEntries(shapeNames.map((s) => [s, project(fits[s], l.coords[s][k])])));
-				}
-				zoom.extent([[0, 0], [width, height]]).translateExtent([[0, 0], [width, height]]);
-				zoomT = d3.zoomIdentity;
-				d3.select(base).property('__zoom', zoomT);
-				projectBasemap();
-				draw();
-			}
-
-			function setupBasemap(basemap: any, arcs: Record<string, number[][][]>) {
-				const unrun = (run: number[], step: number) => {
-					const out: number[][] = [];
-					for (let i = 0, x = 0, y = 0; i < run.length; i += 2) out.push([(x += run[i]) * step, (y += run[i + 1]) * step]);
-					return out;
-				};
-				const linesOf = (f: any) => Object.fromEntries(shapeNames.map((s) => [s, f.lines[s].map((r: number[]) => unrun(r, basemap.scales[s]))]));
-				refLines = [
-					...basemap.avenues.map((f: any) => ({ kind: 'avenue' as const, name: f.name, coords: linesOf(f), screen: [], spots: [] })),
-					...basemap.rivers.map((f: any) => ({ kind: 'river' as const, name: f.name, coords: linesOf(f), screen: [], spots: [] })),
-				];
-				const population = d3.rollup(tracts, (list) => d3.sum(list, (tr) => tr.population), (tr) => tr.municipio);
-				refPoints = [
-					...Object.entries<any>(basemap.municipios).map(([m, p]) => ({ kind: 'municipio', id: m, label: p.label, rank: population.get(m) ?? 0, coords: p, screen: {} })),
-					...basemap.places.map((p: any) => ({ kind: p.kind, label: es ? p.es : p.en, rank: 0, coords: p, screen: {} })),
-				];
-				terrainShapes = new Set(basemap.terrain_shapes);
-				// The terrain mesh: every tract vertex, in topology order so each shape lines up, plus the anchors.
-				const anchors = basemap.anchors;
-				const n = d3.sum(arcs.land, (a) => a.length) + anchors.land.length / 2;
-				const data = Object.fromEntries(shapeNames.map((s) => [s, new Float64Array(2 * n)]));
-				let k = 0;
-				arcs.land.forEach((arc, i) => arc.forEach((_, j) => {
-					for (const s of shapeNames) {
-						data[s][2 * k] = arcs[s][i][j][0];
-						data[s][2 * k + 1] = arcs[s][i][j][1];
-					}
-					k++;
-				}));
-				for (let a = 0; a < anchors.land.length; a += 2, k++) {
-					for (const s of shapeNames) {
-						data[s][2 * k] = anchors[s][a] * basemap.scales[s];
-						data[s][2 * k + 1] = anchors[s][a + 1] * basemap.scales[s];
-					}
-				}
-				const [fx0, fy0, fx1, fy1] = basemap.frame;
-				const uv = new Float32Array(2 * n);
-				for (let i = 0; i < n; i++) {
-					uv[2 * i] = (data.land[2 * i] - fx0) / (fx1 - fx0);
-					uv[2 * i + 1] = (fy1 - data.land[2 * i + 1]) / (fy1 - fy0);
-				}
-				mesh = { data, uv, index: new d3.Delaunay(data.land).triangles };
-			}
-
-			const lengthOf = (a: Float32Array) => {
-				let d = 0;
-				for (let i = 2; i < a.length; i += 2) d += Math.hypot(a[i] - a[i - 2], a[i + 1] - a[i - 1]);
-				return d;
-			};
-			const indexAt = (a: Float32Array, f: number) => {
-				const goal = f * lengthOf(a);
-				for (let i = 2, d = 0; i < a.length; i += 2) {
-					d += Math.hypot(a[i] - a[i - 2], a[i + 1] - a[i - 1]);
-					if (d >= goal) return i / 2;
-				}
-				return a.length / 2 - 1;
-			};
-
-			function projectBasemap() {
-				if (!refPoints.length || !fits.land) return;
-				for (const l of refLines) {
-					l.screen = l.coords.land.map((_, k) => Object.fromEntries(shapeNames.map((s) => [s, project(fits[s], l.coords[s][k])])));
-					// Label spots: the middle of the longest piece, then a quarter in from either end.
-					const longest = d3.maxIndex(l.screen, (r) => lengthOf(r.land));
-					l.spots = [0.5, 0.25, 0.75].map((f) => [longest, indexAt(l.screen[longest].land, f)]);
-				}
-				for (const p of refPoints) p.screen = Object.fromEntries(shapeNames.map((s) => [s, fits[s](p.coords[s] as [number, number])!]));
-				if (terrain) uploadMesh();
-			}
-
-			function startTerrain() {
-				if (!mesh || terrain) return;
-				const gl = terrainCanvas.getContext('webgl', { premultipliedAlpha: true, antialias: true, depth: false });
-				if (!gl || !gl.getExtension('OES_element_index_uint')) return;
-				const program = gl.createProgram()!;
-				const attach = (type: number, source: string) => {
-					const shader = gl.createShader(type)!;
-					gl.shaderSource(shader, source);
-					gl.compileShader(shader);
-					gl.attachShader(program, shader);
-				};
-				attach(gl.VERTEX_SHADER, `
-					attribute vec2 a; attribute vec2 b; attribute vec2 uv;
-					uniform float t; uniform vec3 zoom; uniform vec2 size;
-					varying vec2 v;
-					void main() {
-						vec2 p = mix(a, b, t) * zoom.x + zoom.yz;
-						gl_Position = vec4(p.x / size.x * 2.0 - 1.0, 1.0 - p.y / size.y * 2.0, 0.0, 1.0);
-						v = uv;
-					}`);
-				attach(gl.FRAGMENT_SHADER, `
-					precision mediump float;
-					uniform sampler2D image; uniform float alpha;
-					varying vec2 v;
-					void main() {
-						vec2 edge = min(v, 1.0 - v);
-						float a = alpha * smoothstep(0.0, 0.05, min(edge.x, edge.y));
-						gl_FragColor = vec4(texture2D(image, v).rgb * a, a);
-					}`);
-				gl.linkProgram(program);
-				if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return;
-				gl.useProgram(program);
-				const attrib = Object.fromEntries(['a', 'b', 'uv'].map((name) => [name, gl.getAttribLocation(program, name)]));
-				gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-				gl.bufferData(gl.ARRAY_BUFFER, mesh.uv, gl.STATIC_DRAW);
-				gl.vertexAttribPointer(attrib.uv, 2, gl.FLOAT, false, 0, 0);
-				for (const name of ['a', 'b', 'uv']) gl.enableVertexAttribArray(attrib[name]);
-				gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-				gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.index, gl.STATIC_DRAW);
-				gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-				gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, terrainImage);
-				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-				const uniform = Object.fromEntries(['t', 'zoom', 'size', 'alpha'].map((name) => [name, gl.getUniformLocation(program, name)]));
-				const buffers = Object.fromEntries(shapeNames.map((s) => [s, gl.createBuffer()!]));
-				terrain = { gl, buffers, attrib, uniform };
-				uploadMesh();
-				draw();
-			}
-
-			function uploadMesh() {
-				const { gl, buffers } = terrain!;
-				for (const s of shapeNames) {
-					const source = mesh!.data[s];
-					const out = new Float32Array(source.length);
-					for (let i = 0; i < source.length; i += 2) {
-						const [x, y] = fits[s]([source[i], source[i + 1]])!;
-						out[i] = x;
-						out[i + 1] = y;
-					}
-					gl.bindBuffer(gl.ARRAY_BUFFER, buffers[s]);
-					gl.bufferData(gl.ARRAY_BUFFER, out, gl.STATIC_DRAW);
-				}
-			}
-
-			function drawTerrain() {
-				if (!terrain) return;
-				const { gl, buffers, attrib, uniform } = terrain;
-				gl.viewport(0, 0, terrainCanvas.width, terrainCanvas.height);
-				gl.clearColor(0, 0, 0, 0);
-				gl.clear(gl.COLOR_BUFFER_BIT);
-				// Terrain only in the shapes whose warp passes its fold gate; it fades while morphing to or from the others.
-				const alpha = showDetails ? (terrainShapes.has(from) ? 1 - t : 0) + (terrainShapes.has(to) ? t : 0) : 0;
-				if (alpha <= 0) return;
-				gl.bindBuffer(gl.ARRAY_BUFFER, buffers[from]);
-				gl.vertexAttribPointer(attrib.a, 2, gl.FLOAT, false, 0, 0);
-				gl.bindBuffer(gl.ARRAY_BUFFER, buffers[to]);
-				gl.vertexAttribPointer(attrib.b, 2, gl.FLOAT, false, 0, 0);
-				gl.uniform1f(uniform.t, t);
-				gl.uniform3f(uniform.zoom, zoomT.k, zoomT.x, zoomT.y);
-				gl.uniform2f(uniform.size, width, height);
-				gl.uniform1f(uniform.alpha, alpha);
-				gl.drawElements(gl.TRIANGLES, mesh!.index.length, gl.UNSIGNED_INT, 0);
-			}
-
-			function trace(ctx: CanvasRenderingContext2D, ring: Ring, close: boolean) {
-				const a = ring[from], b = ring[to];
-				ctx.moveTo(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
-				for (let i = 2; i < a.length; i += 2) ctx.lineTo(a[i] + (b[i] - a[i]) * t, a[i + 1] + (b[i + 1] - a[i + 1]) * t);
-				if (close) ctx.closePath();
-			}
-
-			const valueOf = (tr: Tract, id: string) => (variables.values as Record<string, (number | null)[]>)[id][tr.index];
-			const munValue = (m: string, id: string) => (variables.municipio_values as Record<string, Record<string, number | null>>)[id][m];
-			const format = (v: Variable, x: number) => {
-				const digits = v.unit === '%' ? (x < 1 ? 2 : 1) : v.unit === 'years' ? 1 : 2;
-				const n = x.toLocaleString(S.locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
-				return v.unit === '%' ? `${n}%` : `${n} ${es ? v.unit_es : v.unit}`;
-			};
-
-			function color(tr: Tract) {
-				if (colorVar === 'municipio') return munColor(tr.municipio);
-				if (colorVar === 'density') return tr.population ? densityScale(Math.max(500, tr.population / tr.areaKm2)) : NOT_PUBLISHED;
-				const v = valueOf(tr, colorVar);
-				return v === null || v === undefined ? NOT_PUBLISHED : rateScales.get(colorVar)!(v);
-			}
-
-			function prepare(canvas: HTMLCanvasElement) {
-				const ctx = canvas.getContext('2d')!;
-				const dpr = window.devicePixelRatio || 1;
-				ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-				ctx.clearRect(0, 0, width, height);
-				ctx.setTransform(dpr * zoomT.k, 0, 0, dpr * zoomT.k, dpr * zoomT.x, dpr * zoomT.y);
-				return ctx;
-			}
-
-			function strokeLines(ctx: CanvasRenderingContext2D, rings: Ring[], style: string, w: number) {
-				ctx.beginPath();
-				for (const r of rings) trace(ctx, r, false);
-				ctx.strokeStyle = style;
-				ctx.lineWidth = w;
-				ctx.stroke();
-			}
-
-			function draw() {
-				drawTerrain();
-				const ctx = prepare(base);
-				ctx.lineJoin = 'round';
-				const k = zoomT.k;
-				strokeLines(ctx, lines.outline.screen, 'rgba(6, 8, 12, 0.5)', 3.5 / k);
-				for (const tr of tracts) {
-					ctx.beginPath();
-					for (const ring of tr.screen) trace(ctx, ring, true);
-					ctx.fillStyle = color(tr);
-					ctx.fill('evenodd');
-				}
-				strokeLines(ctx, lines.tract.screen, 'rgba(0, 0, 0, 0.3)', 0.3 / Math.sqrt(k));
-				if (showDetails && refLines.length) {
-					strokeRefs(ctx, 'avenue', 'rgba(10, 13, 20, 0.45)', `rgba(255, 246, 228, ${Math.min(0.75, 0.4 + 0.12 * k)})`, 1);
-					strokeRefs(ctx, 'river', 'rgba(8, 14, 26, 0.55)', 'rgba(110, 186, 242, 0.95)', 1.6);
-				}
-				strokeLines(ctx, lines.municipio.screen, 'rgba(255, 255, 255, 0.55)', 0.9 / k);
-				strokeLines(ctx, lines.outline.screen, 'rgba(255, 255, 255, 0.6)', 0.9 / k);
-				if (showDetails && refPoints.length) drawLabels(ctx);
-				drawOverlay();
-			}
-
-			// A dark casing under a light core reads on any tract color.
-			function strokeRefs(ctx: CanvasRenderingContext2D, kind: RefLine['kind'], casing: string, core: string, w: number) {
-				ctx.beginPath();
-				for (const l of refLines) if (l.kind === kind) for (const r of l.screen) trace(ctx, r, false);
-				ctx.strokeStyle = casing;
-				ctx.lineWidth = (w + 1.6) / zoomT.k;
-				ctx.stroke();
-				ctx.strokeStyle = core;
-				ctx.lineWidth = w / zoomT.k;
-				ctx.stroke();
-			}
-
-			const SANS = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
-			const SERIF = "'Source Serif', Georgia, serif";
-
-			// Names in screen space, most important first; a name that would overlap one already placed waits
-			// for more zoom. Nature in italic serif, people's places in sans, as maps have long done.
-			function drawLabels(ctx: CanvasRenderingContext2D) {
-				const dpr = window.devicePixelRatio || 1;
-				ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-				ctx.textBaseline = 'middle';
-				ctx.lineJoin = 'round';
-				const k = zoomT.k;
-				// The legend and the zoom buttons sit on the map; names never hide under them.
-				const m = base.getBoundingClientRect();
-				const placed = ['#legend', '.zoom-controls'].map((q) => container.querySelector(q)!.getBoundingClientRect())
-					.filter((r) => r.width > 0)
-					.map((r) => [r.left - m.left - 4, r.top - m.top - 4, r.right - m.left + 4, r.bottom - m.top + 4]);
-				const claim = (x0: number, y0: number, x1: number, y1: number) => {
-					if (x0 < 2 || y0 < 2 || x1 > width - 2 || y1 > height - 2) return false;
-					if (placed.some((b) => x0 < b[2] && x1 > b[0] && y0 < b[3] && y1 > b[1])) return false;
-					placed.push([x0, y0, x1, y1]);
-					return true;
-				};
-				const at = (a: ArrayLike<number>, b: ArrayLike<number>, i = 0) =>
-					zoomT.apply([a[2 * i] + (b[2 * i] - a[2 * i]) * t, a[2 * i + 1] + (b[2 * i + 1] - a[2 * i + 1]) * t]);
-				const measure = (text: string, font: string, spacing: string) => {
-					ctx.font = font;
-					(ctx as any).letterSpacing = spacing;
-					return ctx.measureText(text).width;
-				};
-				const write = (text: string, x: number, y: number, fill: string) => {
-					ctx.lineWidth = 3;
-					ctx.strokeStyle = 'rgba(10, 12, 18, 0.82)';
-					ctx.strokeText(text, x, y);
-					ctx.fillStyle = fill;
-					ctx.fillText(text, x, y);
-				};
-				const mark = (x: number, y: number, peak: boolean) => {
-					ctx.beginPath();
-					if (peak) {
-						ctx.moveTo(x, y - 4);
-						ctx.lineTo(x + 4, y + 3);
-						ctx.lineTo(x - 4, y + 3);
-						ctx.closePath();
-					} else {
-						ctx.arc(x, y, 2.6, 0, 2 * Math.PI);
-					}
-					ctx.lineWidth = 1.5;
-					ctx.strokeStyle = 'rgba(10, 12, 18, 0.85)';
-					ctx.stroke();
-					ctx.fillStyle = peak ? 'rgba(236, 226, 206, 0.95)' : '#ffffff';
-					ctx.fill();
-				};
-
-				// Names shrink a little on small maps, so a phone shows the same city, not just its labels.
-				const fs = (px: number) => Math.round(px * Math.max(0.78, Math.min(1, width / 800)) * 2) / 2;
-				ctx.textAlign = 'center';
-				for (const p of refPoints.filter((q) => q.kind === 'municipio').sort((a, b) => b.rank - a.rank)) {
-					const size = fs(p.rank > 1e6 ? 16 : p.rank > 3e5 ? 13.5 : p.rank > 1e5 ? 12 : 10.5);
-					const text = p.label.toUpperCase();
-					const w = measure(text, `600 ${size}px ${SANS}`, '0.08em');
-					const [x, y0] = at(p.screen[from], p.screen[to]);
-					// If a bigger neighbor took the spot, try just above or below before giving up.
-					for (const y of [y0, y0 - size - 4, y0 + size + 4]) {
-						if (claim(x - w / 2 - 2, y - size / 2 - 2, x + w / 2 + 2, y + size / 2 + 2)) {
-							write(text, x, y, p.id === selectedMun ? '#fbbf24' : 'rgba(255, 255, 255, 0.95)');
-							break;
-						}
-					}
-				}
-				for (const p of refPoints) {
-					if (p.kind === 'municipio' || (p.kind === 'landmark' && k < 1.4)) continue;
-					const [x, y] = at(p.screen[from], p.screen[to]);
-					if (p.kind === 'range') {
-						const text = p.label.toUpperCase();
-						const w = measure(text, `italic ${fs(12.5)}px ${SERIF}`, '0.2em');
-						ctx.textAlign = 'center';
-						if (claim(x - w / 2, y - 8, x + w / 2, y + 8)) write(text, x, y, 'rgba(236, 226, 206, 0.7)');
-						continue;
-					}
-					const natural = p.kind === 'peak';
-					const size = fs(natural ? 12 : 11);
-					const w = measure(p.label, natural ? `italic ${size}px ${SERIF}` : `500 ${size}px ${SANS}`, '0px');
-					if (!claim(x - 5, y - size / 2 - 1, x + 8 + w + 2, y + size / 2 + 1)) continue;
-					mark(x, y, natural);
-					ctx.textAlign = 'left';
-					write(p.label, x + 8, y, natural ? 'rgba(236, 226, 206, 0.92)' : 'rgba(255, 255, 255, 0.92)');
-				}
-				ctx.textAlign = 'center';
-				for (const l of refLines) {
-					if (l.kind === 'avenue' && k < 1.6) continue;
-					const font = l.kind === 'river' ? `italic ${fs(11.5)}px ${SERIF}` : `500 ${fs(10.5)}px ${SANS}`;
-					const w = measure(l.name, font, '0px');
-					for (const [piece, i] of l.spots) {
-						const r = l.screen[piece];
-						const last = r[from].length / 2 - 1;
-						const [x, y] = at(r[from], r[to], i);
-						const [x1, y1] = at(r[from], r[to], Math.max(0, i - 2));
-						const [x2, y2] = at(r[from], r[to], Math.min(last, i + 2));
-						let angle = Math.atan2(y2 - y1, x2 - x1);
-						if (angle > Math.PI / 2) angle -= Math.PI;
-						else if (angle < -Math.PI / 2) angle += Math.PI;
-						const c = Math.abs(Math.cos(angle)), s = Math.abs(Math.sin(angle));
-						const hw = (w * c + 12 * s) / 2 + 2, hh = (w * s + 12 * c) / 2 + 2;
-						if (!claim(x - hw, y - hh, x + hw, y + hh)) continue;
-						ctx.save();
-						ctx.translate(x, y);
-						ctx.rotate(angle);
-						write(l.name, 0, 0, l.kind === 'river' ? 'rgba(150, 205, 245, 0.95)' : 'rgba(255, 246, 228, 0.9)');
-						ctx.restore();
-						break;
-					}
-				}
-				(ctx as any).letterSpacing = '0px';
-			}
-
-			function drawOverlay() {
-				const ctx = prepare(overlay);
-				const outline = (list: Tract[], fill: string, w: number) => {
-					if (!list.length) return;
-					ctx.beginPath();
-					for (const tr of list) for (const ring of tr.screen) trace(ctx, ring, true);
-					ctx.fillStyle = fill;
-					ctx.fill('evenodd');
-					ctx.strokeStyle = '#fbbf24';
-					ctx.lineWidth = w / zoomT.k;
-					ctx.stroke();
-				};
-				outline(selectedMun ? tracts.filter((tr) => tr.municipio === selectedMun) : [], 'rgba(251, 191, 36, 0.08)', 1);
-				outline(selected ? [selected] : [], 'rgba(251, 191, 36, 0.2)', 2.5);
-				outline(hovered ? [hovered] : [], 'rgba(255, 255, 255, 0.15)', 1.5);
-			}
-
-			function showShape(shape: string) {
-				from = to = shape;
-				t = 1;
-				setActiveShape(shape);
-				draw();
-			}
-
-			function morphTo(shape: string) {
-				if (!shapeNames.includes(shape) || (shape === to && t === 1)) return;
-				timer?.stop();
-				from = t === 1 ? to : t > 0.5 ? to : from;
-				to = shape;
-				t = 0;
-				hovered = null;
-				hideTooltip();
-				setActiveShape(shape);
-				syncURL();
-				if (reducedMotion) return showShape(shape);
-				timer = d3.timer((elapsed) => {
-					const k = Math.min(1, elapsed / MORPH_MS);
-					t = d3.easeCubicInOut(k);
-					draw();
-					if (k === 1) {
-						timer!.stop();
-						timer = null;
-					}
-				});
-			}
-
-			function setActiveShape(shape: string) {
-				document.querySelectorAll<HTMLButtonElement>('[data-shape]').forEach((b) => b.classList.toggle('active', b.dataset.shape === shape));
-			}
-
-			function inside(ring: Float32Array, x: number, y: number) {
-				let hit = false;
-				for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
-					const xi = ring[i], yi = ring[i + 1], xj = ring[j], yj = ring[j + 1];
-					if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
-				}
-				return hit;
-			}
-
-			function tractAt(sx: number, sy: number): Tract | null {
-				if (t !== 1) return null;
-				const [x, y] = zoomT.invert([sx, sy]);
-				for (const tr of tracts) {
-					const [x0, y0, x1, y1] = tr.box[to];
-					if (x < x0 || x > x1 || y < y0 || y > y1) continue;
-					let hit = false;
-					for (const ring of tr.screen) if (inside(ring[to], x, y)) hit = !hit;
-					if (hit) return tr;
-				}
-				return null;
-			}
-
-			function describe(tr: Tract) {
-				const v = vars.get(colorVar);
-				let value = '';
-				if (v) {
-					const x = valueOf(tr, v.id);
-					const m = munValue(tr.municipio, v.id);
-					value = `${labelOf(v)}: ${x === null ? S.notPublished : format(v, x)}${m === null ? '' : ` (${munNames[tr.municipio]} ${format(v, m)})`}`;
-				} else if (colorVar === 'density') {
-					value = `${num(Math.round(tr.population / tr.areaKm2))} ${S.perKm2}`;
-				}
-				return { title: `${S.tract} ${tr.code}, ${munNames[tr.municipio]}`, people: `${num(tr.population)} ${S.people}`, value };
-			}
-
-			function hideTooltip() {
-				tooltip.style('opacity', 0);
-			}
-
-			function onPointer(event: PointerEvent) {
-				if (timer || !tracts.length || event.pointerType === 'touch') return;
-				const rect = base.getBoundingClientRect();
-				const found = tractAt(event.clientX - rect.left, event.clientY - rect.top);
-				if (found !== hovered) {
-					hovered = found;
-					drawOverlay();
-				}
-				if (!found) return hideTooltip();
-				const d = describe(found);
-				tooltip.style('opacity', 1).style('left', `${event.pageX + 12}px`).style('top', `${event.pageY - 10}px`)
-					.html(`<div class="tt-name">${d.title}</div><div class="tt-value">${d.people}</div>${d.value ? `<div class="tt-value">${d.value}</div>` : ''}`);
-			}
-
-			const zoom = d3.zoom<HTMLCanvasElement, unknown>()
-				.scaleExtent([1, 60])
-				.wheelDelta((event: WheelEvent) =>
-					-event.deltaY * (event.deltaMode === 1 ? 0.05 : event.deltaMode ? 1 : 0.002) * (event.ctrlKey && Math.abs(event.deltaY) < 50 ? 10 : 1))
-				.filter((event: any) => {
-					if (event.type === 'wheel') return event.ctrlKey || event.metaKey;
-					if (event.type === 'touchstart') return event.touches.length >= 2;
-					return !event.button;
-				})
-				.on('zoom', (event) => {
-					zoomT = event.transform;
-					hovered = null;
-					hideTooltip();
-					draw();
-				});
-			d3.select(base).call(zoom);
-			const zoomBy = (f: number) => d3.select(base).transition().duration(250).call(zoom.scaleBy, f);
-			document.getElementById('zoom-in')!.addEventListener('click', () => zoomBy(1.8));
-			document.getElementById('zoom-out')!.addEventListener('click', () => zoomBy(1 / 1.8));
-			document.getElementById('zoom-reset')!.addEventListener('click', () => d3.select(base).transition().duration(400).call(zoom.transform, d3.zoomIdentity));
-
-			function zoomToBox([x0, y0, x1, y1]: number[]) {
-				const k = Math.max(1, Math.min(20, 0.7 / Math.max((x1 - x0) / width, (y1 - y0) / height)));
-				const target = d3.zoomIdentity.translate(width / 2 - (k * (x0 + x1)) / 2, height / 2 - (k * (y0 + y1)) / 2).scale(k);
-				d3.select(base).transition().duration(750).call(zoom.transform, target);
-			}
-
-			base.addEventListener('pointermove', onPointer);
-			base.addEventListener('pointerleave', () => {
-				hovered = null;
-				drawOverlay();
-				hideTooltip();
-			});
-			base.addEventListener('click', (event) => {
-				if (timer || !tracts.length) return;
-				const rect = base.getBoundingClientRect();
-				selected = tractAt(event.clientX - rect.left, event.clientY - rect.top);
-				if (selected) selectedMun = null;
-				renderSelection();
-				drawOverlay();
-				syncURL();
-			});
-
-			document.querySelectorAll<HTMLButtonElement>('[data-shape]').forEach((b) => b.addEventListener('click', () => morphTo(b.dataset.shape!)));
-			const colorSelect = document.getElementById('color-select') as HTMLSelectElement;
-			colorSelect.addEventListener('change', () => {
-				colorVar = colorSelect.value;
-				renderLegend();
-				renderSelection();
-				draw();
-				syncURL();
-			});
-			const detailsButton = document.getElementById('details') as HTMLButtonElement;
-			detailsButton.addEventListener('click', () => {
-				showDetails = !showDetails;
-				detailsButton.setAttribute('aria-pressed', String(showDetails));
-				draw();
-			});
-
-			function renderLegend() {
-				const legend = d3.select('#legend');
-				legend.html('');
-				const v = vars.get(colorVar);
-				const gradient = (scale: (x: number) => string, lo: number, hi: number, log = false) => {
-					const stops = d3.range(0, 1.0001, 0.1).map((k) => scale(log ? lo * Math.pow(hi / lo, k) : lo + (hi - lo) * k)).join(', ');
-					legend.append('div').attr('class', 'legend-bar').style('background', `linear-gradient(to right, ${stops})`);
-				};
-				if (v || colorVar === 'density') legend.append('div').attr('class', 'legend-title').text(colorSelect.selectedOptions[0]?.textContent ?? '');
-				if (v) {
-					const [lo, hi] = v.domain;
-					legend.append('div').attr('class', 'legend-item').text(`≤ ${format(v, lo)}`);
-					gradient(rateScales.get(v.id)!, lo, hi);
-					legend.append('div').attr('class', 'legend-item').text(`≥ ${format(v, hi)}`);
-				} else if (colorVar === 'density') {
-					legend.append('div').attr('class', 'legend-item').text(`≤ ${num(500)} / km²`);
-					gradient(densityScale, 500, 30000, true);
-					legend.append('div').attr('class', 'legend-item').text(`≥ ${num(30000)} / km²`);
-				}
-				if (colorVar !== 'municipio') {
-					legend.append('div').attr('class', 'legend-item')
-						.html(`<div class="legend-swatch" style="background:${NOT_PUBLISHED}"></div>${colorVar === 'density' ? S.noResidents : S.noValue}`);
-				}
-			}
-
-			function renderSelection() {
-				const el = document.getElementById('selection')!;
-				if (selected) {
-					const d = describe(selected);
-					el.innerHTML = `<strong>${d.title}</strong> · ${d.people}${d.value ? ` · ${d.value}` : ''}`;
-				} else if (selectedMun) {
-					const list = tracts.filter((tr) => tr.municipio === selectedMun);
-					const v = vars.get(colorVar);
-					const m = v ? munValue(selectedMun, v.id) : null;
-					el.innerHTML = `<strong>${munNames[selectedMun]}</strong> · ${num(list.length)} ${S.tracts} · ${num(d3.sum(list, (tr) => tr.population))} ${S.inUrbanTracts}${v && m !== null ? ` · ${labelOf(v)}: ${format(v, m)}` : ''}`;
-				}
-				el.hidden = !selected && !selectedMun;
-			}
-
-			// Shareable state: ?shape=empty&color=car&tract=1903900010250 (or &m=018). The language link keeps it.
-			const langLink = document.getElementById('lang-switch') as HTMLAnchorElement;
-			const langBase = langLink.getAttribute('href')!;
-			function syncURL() {
-				const p = new URLSearchParams();
-				if (to !== 'people') p.set('shape', to);
-				if (colorVar !== 'empty') p.set('color', colorVar);
-				if (selected) p.set('tract', selected.id);
-				else if (selectedMun) p.set('m', selectedMun);
-				const q = p.toString();
-				history.replaceState(null, '', q ? `?${q}` : location.pathname);
-				langLink.href = q ? `${langBase}?${q}` : langBase;
-			}
-
-			function applyURL() {
-				const p = new URLSearchParams(location.search);
-				const s = p.get('shape');
-				targetShape = s && shapeNames.includes(s) ? s : shapeNames.includes('people') ? 'people' : 'land';
-				const c = p.get('color');
-				if (c && (vars.has(c) || c === 'density' || c === 'municipio')) colorVar = c;
-				colorSelect.value = colorVar;
-				selected = tracts.find((tr) => tr.id === p.get('tract')) ?? null;
-				const m = p.get('m');
-				selectedMun = !selected && m && munNames[m] ? m : null;
-			}
-
-			// Find a municipio: accent- and case-insensitive.
-			const fold = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-			const searchInput = document.getElementById('search') as HTMLInputElement;
-			const results = document.getElementById('search-results') as HTMLUListElement;
-			let matches: string[] = [];
-			let active = 0;
-
-			function showResults() {
-				results.replaceChildren(...matches.map((m, i) => {
-					const li = document.createElement('li');
-					li.setAttribute('role', 'option');
-					li.className = i === active ? 'active' : '';
-					li.textContent = munNames[m];
-					li.addEventListener('mousedown', (e) => {
-						e.preventDefault();
-						chooseMun(m);
-					});
-					return li;
-				}));
-				results.hidden = matches.length === 0;
-			}
-
-			function zoomToSelection() {
-				const list = selected ? [selected] : tracts.filter((tr) => tr.municipio === selectedMun);
-				if (!list.length) return;
-				const boxes = list.map((tr) => tr.box[to]);
-				zoomToBox([d3.min(boxes, (b) => b[0])!, d3.min(boxes, (b) => b[1])!, d3.max(boxes, (b) => b[2])!, d3.max(boxes, (b) => b[3])!]);
-			}
-
-			function chooseMun(m: string) {
-				selected = null;
-				selectedMun = m;
-				searchInput.value = munNames[m];
-				matches = [];
-				showResults();
-				renderSelection();
-				drawOverlay();
-				syncURL();
-				zoomToSelection();
-			}
-
-			searchInput.addEventListener('input', () => {
-				const q = fold(searchInput.value.trim());
-				active = 0;
-				matches = q.length < 1 ? [] : munCodes.filter((m) => fold(munNames[m]).includes(q))
-					.sort((a, b) => Number(fold(munNames[b]).startsWith(q)) - Number(fold(munNames[a]).startsWith(q)));
-				showResults();
-			});
-			searchInput.addEventListener('keydown', (e) => {
-				if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-					e.preventDefault();
-					active = (active + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % Math.max(1, matches.length);
-					showResults();
-				} else if (e.key === 'Enter' && matches[active]) {
-					chooseMun(matches[active]);
-				} else if (e.key === 'Escape') {
-					matches = [];
-					showResults();
-				}
-			});
-			searchInput.addEventListener('blur', () => {
-				matches = [];
-				showResults();
-			});
-
-			const copyButton = document.getElementById('copy-link') as HTMLButtonElement;
-			copyButton.addEventListener('click', async () => {
-				try {
-					await navigator.clipboard.writeText(location.href);
-					copyButton.textContent = S.copied;
-				} catch {
-					window.prompt(S.copyPrompt, location.href);
-				}
-				setTimeout(() => (copyButton.textContent = S.copy), 1500);
-			});
-
-			load();
-		</script>
-	</body>
-</html>
+<script>
+	import '../maps/monterrey';
+</script>

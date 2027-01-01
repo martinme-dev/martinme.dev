@@ -12,12 +12,13 @@ const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', '
 export const STALE_AFTER = 3;
 
 /** A procedure is new for this long after it was published, counted back from the date of the data. */
-export const NEW_FOR = 2 * DAY;
+export const NEW_HOURS = 48;
+export const NEW_FOR = NEW_HOURS * HOUR;
 
 /** What the visitor typed and chose. */
 export type Search = { q: string; state: string; kind: string; recent: boolean };
 /** One procedure, as the page needs it to decide whether to show it. `text` comes folded. */
-export type Row = { text: string; state: string; kind: string; closes: number; recent: boolean };
+export type Row = { text: string; state: string; kind: string; closes: number; clarify?: number; recent: boolean };
 export type Filter = { words: string[]; state: string; kind: string; recent: boolean };
 
 /** Text in lowercase and without accents, so «pavimentacion» finds «PAVIMENTACIÓN». */
@@ -34,10 +35,13 @@ export function words(query: string): string[] {
 	return fold(query).split(' ').filter(Boolean);
 }
 
-/** Whether a row belongs in the list: still open, in the state and of the kind chosen, with every word typed. */
+// A date in this file can tell us a deadline is ahead. Only the official notice can confirm its status.
+const ahead = (row: Row, now: number) => row.closes > now;
+
+/** Match a row against the selected state, kind, publication window and words. */
 export function shows(row: Row, filter: Filter, now: number): boolean {
 	return (
-		row.closes > now &&
+		ahead(row, now) &&
 		(!filter.state || row.state === filter.state) &&
 		(!filter.kind || row.kind === filter.kind) &&
 		(!filter.recent || row.recent) &&
@@ -47,7 +51,7 @@ export function shows(row: Row, filter: Filter, now: number): boolean {
 
 /** Whether a procedure counts as new: published in the two days before the date of the data. */
 export function isRecent(published: number, asOf: number): boolean {
-	return asOf - published < NEW_FOR;
+	return published <= asOf && asOf - published < NEW_FOR;
 }
 
 /**
@@ -82,6 +86,36 @@ export function closesIn(closes: number, now: number): string {
 	return `Cierra en ${days} días`;
 }
 
+// Count the results each option would show if chosen now. The other filters stay in effect.
+// The empty option means all states or all kinds, including rows with an unspecified field.
+export function availability(rows: Row[], filter: Filter, now: number) {
+	const anyState = { ...filter, state: '' };
+	const anyKind = { ...filter, kind: '' };
+	const recentOnly = { ...filter, recent: true };
+	const states = new Map<string, number>();
+	const kinds = new Map<string, number>();
+	const tally = (counts: Map<string, number>, key: string) => {
+		counts.set('', (counts.get('') ?? 0) + 1);
+		if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+	};
+	let total = 0, recent = 0, count = 0;
+	// The day labels also change at midnight in central Mexico.
+	let nextChange = (day(now) + 1) * DAY - MEXICO;
+	const visible = rows.map((row) => {
+		if (!ahead(row, now)) return false;
+		total++;
+		nextChange = Math.min(nextChange, row.closes);
+		if (row.clarify && row.clarify > now) nextChange = Math.min(nextChange, row.clarify);
+		if (shows(row, anyState, now)) tally(states, row.state);
+		if (shows(row, anyKind, now)) tally(kinds, row.kind);
+		if (shows(row, recentOnly, now)) recent++;
+		const show = shows(row, filter, now);
+		if (show) count++;
+		return show;
+	});
+	return { total, count, states, kinds, recent, visible, nextChange };
+}
+
 /** Whole calendar days since the date of the data. */
 export function dataAge(asOf: number, now: number): number {
 	return day(now) - day(asOf);
@@ -96,7 +130,8 @@ export function dateLabel(moment: number, year?: number): string {
 	return `${dated}, ${two(wall.getUTCHours())}:${two(wall.getUTCMinutes())}`;
 }
 
-export function resultsLabel(count: number): string {
+export function resultsLabel(count: number, total?: number): string {
+	if (total === 0) return 'Ya pasaron todas las fechas de cierre de este archivo.';
 	if (count === 0) return 'Sin resultados. Prueba con otra palabra o quita un filtro.';
 	const n = String(count).replace(/\B(?=(\d{3})+$)/g, ',');
 	return count === 1 ? `${n} resultado` : `${n} resultados`;

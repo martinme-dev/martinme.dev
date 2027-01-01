@@ -1,0 +1,41 @@
+---
+import { dictionary, tables } from '../census-files';
+import { language } from '../navigation';
+
+interface Props { map: keyof typeof tables }
+
+const { map } = Astro.props;
+const es = language(Astro.url.pathname) === 'es';
+const file = tables[map];
+const n = file.rows.length.toLocaleString(es ? 'es-MX' : 'en-US');
+const scope = map === 'country'
+	? (es ? 'municipios de México' : 'municipios in Mexico')
+	: (es ? 'AGEB urbanas de Monterrey y su zona metropolitana' : 'urban tracts in metro Monterrey');
+const data = file.name + '.csv';
+const key = dictionary + '.csv';
+---
+
+<details id="datos">
+	<summary>{es ? 'Descargar los datos del mapa' : 'Download the map data'}</summary>
+	<p>
+		<a href={'/datos/' + data} download={data}>{n} {scope} (CSV)</a>
+		<a href={'/datos/' + key} download={key}>
+			{es ? 'Guía de columnas en español e inglés' : 'Column guide in English and Spanish'} (CSV)
+		</a>
+	</p>
+	<p class="note">
+		{es ? (
+			<>
+				Datos del Censo 2020 del INEGI. Importa <code>cvegeo</code> como texto para conservar la clave completa.
+				Una celda vacía indica una cifra reservada o un valor que no se puede calcular.
+				{map === 'city' && ' La columna «empty» da el porcentaje de viviendas deshabitadas, redondeado a un decimal a partir de los conteos.'}
+			</>
+		) : (
+			<>
+				From INEGI’s 2020 census. Import <code>cvegeo</code> as text to keep the full code.
+				A blank means a withheld count or a value that can’t be calculated.
+				{map === 'city' && ' The “empty” column gives the percentage of empty homes, rounded to one decimal directly from the counts.'}
+			</>
+		)}
+	</p>
+</details>

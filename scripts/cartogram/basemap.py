@@ -21,7 +21,7 @@ Revised after the first run, and why: 77% of the folded area lay inside tracts, 
 so the fold gate now counts only folds outside the tracts (the total is still reported); and the airport
 sat 1.8 km from the nearest tract, as an airfield should, so sites like it get 3 km. The fold gate decides
 where terrain is drawn, the way the area gates decide which shapes appear: a shape whose warp folds more
-than that shows plain ground instead (empty homes squeezes narrow gaps between tracts too hard to follow).
+than that shows plain ground instead.
 """
 import json
 import math
@@ -233,7 +233,7 @@ class Warp:
         total = np.abs(after).sum()
         return {'triangles': int(flipped.sum()), 'of': len(self.triangles),
                 'frame_pct': round(float(100 * np.abs(after[flipped]).sum() / total), 4),
-                'visible_frame_pct': round(float(100 * np.abs(after[flipped & visible]).sum() / total), 4)}
+                'visible_frame_pct': round(float(100 * np.abs(after[flipped & visible]).sum() / total), 7)}
 
     def centroids(self):
         return self.land[self.triangles].mean(axis=1)
@@ -430,7 +430,7 @@ def read_dem():
     return mosaic, west + offset * step, north - offset * step, step
 
 
-def terrain(frame):
+def terrain(frame, out=OUT):
     """A shaded-relief texture of the frame in the land's projection: dark, so the tracts stay the story."""
     dem, lon0, lat0, step = read_dem()
     x0, y0, x1, y1 = frame
@@ -459,14 +459,14 @@ def terrain(frame):
     low, high = np.array([33, 38, 47]), np.array([92, 88, 81])
     colour = (low + (high - low) * height ** 0.75) * (0.4 + 0.6 * relief[..., None])
     image = Image.fromarray(np.clip(colour, 0, 255).astype(np.uint8), 'RGB')
-    image.save(OUT / 'terrain.webp', quality=82, method=6)
+    image.save(out / 'terrain.webp', quality=82, method=6)
     return {'size': [nx, ny], 'elevation_m': [round(float(np.nanmin(z))), round(float(np.nanmax(z)))]}
 
 
-def main():
-    ensure_inputs()
-    topo = json.loads((OUT / 'monterrey.topo.json').read_text())
-    variables = json.loads((OUT / 'variables.json').read_text())
+def build_layers(out, adjust_anchors=None):
+    """Generate references for a saved city. All inputs must already be present."""
+    topo = json.loads((out / 'monterrey.topo.json').read_text())
+    variables = json.loads((out / 'variables.json').read_text())
     land, images, land_arcs, shape_arcs = vertices(topo)
     cx, cy = (land[:, 0].min() + land[:, 0].max()) / 2, (land[:, 1].min() + land[:, 1].max()) / 2
     frame = (round(cx - FRAME_HALF_M[0]), round(cy - FRAME_HALF_M[1]), round(cx + FRAME_HALF_M[0]),
@@ -474,10 +474,12 @@ def main():
     frame_box = box(*frame)
 
     anchor_land, anchor_images, sweeps = anchors(land, images, frame)
-    widths = {s: float(np.ptp(v[:, 0])) for s, v in images.items()}
-    warp = Warp(np.vstack([land, anchor_land]), {s: np.vstack([images[s], anchor_images[s]]) for s in images})
     tracts_land = [shape({'type': 'MultiPolygon', 'coordinates': polygons(land_arcs, g)}).buffer(0)
                    for g in topo['objects']['tracts']['geometries']]
+    if adjust_anchors is not None:
+        anchor_land, anchor_images = adjust_anchors(land, images, anchor_land, anchor_images, tracts_land)
+    widths = {s: float(np.ptp(v[:, 0])) for s, v in images.items()}
+    warp = Warp(np.vstack([land, anchor_land]), {s: np.vstack([images[s], anchor_images[s]]) for s in images})
     centres = warp.centroids()
     visible = ~shapely.contains_xy(shapely.union_all(tracts_land), centres[:, 0], centres[:, 1])
     folds = {s: warp.folded(s, visible) for s in images}
@@ -499,8 +501,8 @@ def main():
         'municipios': municipio_labels(topo, land_arcs, shape_arcs, variables['municipios'],
                                        variables['tract_municipio']),
     }
-    texture = terrain(frame)
-    (OUT / 'basemap.json').write_text(json.dumps(basemap, ensure_ascii=False, separators=(',', ':')))
+    texture = terrain(frame, out)
+    (out / 'basemap.json').write_text(json.dumps(basemap, ensure_ascii=False, separators=(',', ':')))
 
     landmark_miss = max(c['metres_from_tracts'] for c in place_checks if c['kind'] == 'landmark')
     site_miss = max(c['metres_from_tracts'] for c in place_checks if c['kind'] == 'site')
@@ -515,11 +517,16 @@ def main():
                'peaks_inside_tracts': peaks_inside, 'terrain': texture,
                'avenues': [(a['name'], a['km']) for a in basemap['avenues']],
                'rivers': [(r['name'], r['km']) for r in basemap['rivers']],
-               'bytes': (OUT / 'basemap.json').stat().st_size, 'terrain_bytes': (OUT / 'terrain.webp').stat().st_size}
-    (OUT / 'basemap-metrics.json').write_text(json.dumps(metrics, ensure_ascii=False, indent=1))
-    print(json.dumps(metrics, ensure_ascii=False, indent=1))
+               'bytes': (out / 'basemap.json').stat().st_size, 'terrain_bytes': (out / 'terrain.webp').stat().st_size}
+    (out / 'basemap-metrics.json').write_text(json.dumps(metrics, ensure_ascii=False, indent=1))
     if not passes:
         raise SystemExit('basemap fails its quality gates')
+    return metrics
+
+
+def main():
+    ensure_inputs()
+    print(json.dumps(build_layers(OUT), ensure_ascii=False, indent=1))
 
 
 if __name__ == '__main__':

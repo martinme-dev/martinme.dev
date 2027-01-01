@@ -1,132 +1,121 @@
 ---
-import BaseHead from '../components/BaseHead.astro';
-import Footer from '../components/Footer.astro';
-import Header from '../components/Header.astro';
+import Page from '../layouts/Page.astro';
 import { Content as Priorities } from '../rules/priorities.md';
 ---
 
-<!doctype html>
-<html lang="en">
-	<head>
-		<BaseHead title="About - Martin M. E." description="Data Engineer, builder, and relentless learner. Based in Monterrey, Mexico." />
-	</head>
-	<body>
-		<Header />
-		<main>
-			<div class="glass-card">
-				<h1>About me</h1>
+<Page title="About · Martin M. E." description="I’m Martin, a data engineer in Monterrey, Mexico. What I’m working toward, what I believe and how I build.">
+	<article class="prose">
+		<h1>About me</h1>
 
-				<p>
-					I'm Martin, a Data Engineer at <a href="https://caylent.com" target="_blank" rel="noopener noreferrer">Caylent</a>.
-					I build cloud infrastructure and data systems on AWS. I'm based in Monterrey, Mexico.
-					Spanish is my native language, and I'm fully proficient in English.
-				</p>
+		<p>
+			I'm Martin, a Data Engineer at <a href="https://caylent.com" target="_blank" rel="noopener noreferrer">Caylent</a>.
+			I build cloud infrastructure and data systems on AWS. I'm based in Monterrey, Mexico.
+			Spanish is my native language, and I'm fully proficient in English.
+		</p>
 
-				<h2>What I'm working toward</h2>
+		<h2>What I'm working toward</h2>
 
-				<Priorities />
+		<Priorities />
 
-				<p>
-					These sit at the top of <a href="/rules">the rules I run on</a>, above how I think and build.
-				</p>
+		<p>
+			These sit at the top of <a href="/rules/">the rules I run on</a>, above how I think and build.
+		</p>
 
-				<h2>What I believe</h2>
+		<h2>What I believe</h2>
 
-				<p>
-					Technology is one of the most powerful forces humanity has ever created. It has reduced
-					disease, scarcity, and war. But power without direction is dangerous, and not all
-					progress is equal. I believe the most important question in engineering is not
-					"can we build this?" but "should we, and for whom?"
-				</p>
+		<p>
+			Technology is one of the most powerful forces humanity has ever created. It has reduced
+			disease, scarcity, and war. But power without direction is dangerous, and not all
+			progress is equal. I believe the most important question in engineering is not
+			"can we build this?" but "should we, and for whom?"
+		</p>
 
-				<p>
-					I care about animal welfare. Factory farming is one of the largest sources of suffering
-					on the planet and it scaled with technology, not despite it. I care about the responsible
-					development of AI, a technology powerful enough to reshape civilization and one that
-					deserves careful, honest thinking about alignment and values. I care about open data
-					and civic infrastructure, especially in Mexico where public data is abundant but
-					inaccessible.
-				</p>
+		<p>
+			I care about animal welfare. Factory farming is one of the largest sources of suffering
+			on the planet and it scaled with technology, not despite it. I care about the responsible
+			development of AI, a technology powerful enough to reshape civilization and one that
+			deserves careful, honest thinking about alignment and values. I care about open data
+			and civic infrastructure, especially in <a href="/cartogram/">Mexico</a> where public data is abundant but
+			inaccessible.
+		</p>
 
-				<p>
-					I believe the people who build things have a responsibility to think about what those
-					things do in the world. Not just whether they work. Whether they help.
-				</p>
+		<p>
+			I believe the people who build things have a responsibility to think about what those
+			things do in the world. Not just whether they work. Whether they help.
+		</p>
 
-				<h2>How I think</h2>
+		<h2>How I think</h2>
 
-				<p>
-					I think in tradeoffs. There's rarely an absolute best option in engineering, only
-					the right option for <em>this</em> context, <em>these</em> constraints, <em>this</em> team.
-					I care about understanding why a solution works, not just how to implement it.
-				</p>
+		<p>
+			I think in tradeoffs. There's rarely an absolute best option in engineering, only
+			the right option for <em>this</em> context, <em>these</em> constraints, <em>this</em> team.
+			I care about understanding why a solution works, not just how to implement it.
+		</p>
 
-				<p>
-					I believe in breaking problems into smaller parts, thinking in diagrams, and always
-					delivering something. If a task isn't practical yet, I build a document. If I don't
-					know something, I go learn it. My approach is: roadmaps, checklists, requirements.
-					Then iterate.
-				</p>
+		<p>
+			I believe in breaking problems into smaller parts, thinking in diagrams, and always
+			delivering something. If a task isn't practical yet, I build a document. If I don't
+			know something, I go learn it. My approach is: roadmaps, checklists, requirements.
+			Then iterate.
+		</p>
 
-				<p>
-					I'm deeply influenced by Martin Kleppmann's <em>Designing Data-Intensive Applications</em>
-					and the philosophy that real engineering is about grabbing existing blocks and snapping
-					them together to create something new. The superpower isn't genius. It's iteration.
-					I also believe that form and function are inseparable: a well-designed system is easier
-					to understand, maintain, and trust.
-				</p>
+		<p>
+			I'm deeply influenced by Martin Kleppmann's <em>Designing Data-Intensive Applications</em>
+			and the philosophy that real engineering is about grabbing existing blocks and snapping
+			them together to create something new. The superpower isn't genius. It's iteration.
+			I also believe that form and function are inseparable: a well-designed system is easier
+			to understand, maintain, and trust.
+		</p>
 
-				<h2>What I do</h2>
+		<h2>What I do</h2>
 
-				<p>
-					My work lives at the intersection of data engineering and cloud architecture. I've worked
-					on data warehouse migrations, OpenSearch implementations, Kubernetes-based data platforms,
-					and analytics layers. I build data pipelines, design architectures, validate production
-					systems, and help teams solve problems across the AWS ecosystem.
-				</p>
+		<p>
+			My work lives at the intersection of data engineering and cloud architecture. I've worked
+			on data warehouse migrations, OpenSearch implementations, Kubernetes-based data platforms,
+			and analytics layers. I build data pipelines, design architectures, validate production
+			systems, and help teams solve problems across the AWS ecosystem.
+		</p>
 
-				<p>
-					<strong>Stack:</strong> AWS, Python, Terraform, SQL, Apache Iceberg, Athena, Glue, S3,
-					CloudFront, OpenSearch, Docker, Kafka, DynamoDB, Lambda, Kubernetes.
-				</p>
+		<p>
+			<strong>Stack:</strong> AWS, Python, Terraform, OpenTofu, SQL, Apache Iceberg, Athena, Glue, S3,
+			CloudFront, OpenSearch, Docker, Kafka, DynamoDB, Lambda, Kubernetes.
+		</p>
 
-				<h2>Beyond work</h2>
+		<h2>Beyond work</h2>
 
-				<p>
-					I'm a deeply curious person. I fall into rabbit holes about geography, history,
-					the universe, human inventions, and whatever mystery caught my attention this week.
-					I love cinema and film theory, music that carries meaning, art, and architecture.
-					I try to live by the scientific method: question your conclusions, question whether
-					you're even asking the right question, and update when the evidence says so.
-				</p>
+		<p>
+			I'm a deeply curious person. I fall into rabbit holes about geography, history,
+			the universe, human inventions, and whatever mystery caught my attention this week.
+			I love cinema and film theory, music that carries meaning, art, and architecture.
+			I try to live by the scientific method: question your conclusions, question whether
+			you're even asking the right question, and update when the evidence says so.
+		</p>
 
-				<p>
-					I love sports: cycling, running, soccer, and bodyweight training. I care about
-					optimal health and longevity: whole foods, sunlight, movement, and the belief that
-					disease, suffering, and aging are problems humanity can solve with enough collective
-					will and technology. I care about mental health, continuous learning, and the effort
-					of trying to leave things better than I found them.
-				</p>
+		<p>
+			I love sports: cycling, running, soccer, and bodyweight training. I care about
+			optimal health and longevity: whole foods, sunlight, movement, and the belief that
+			disease, suffering, and aging are problems humanity can solve with enough collective
+			will and technology. I care about mental health, continuous learning, and the effort
+			of trying to leave things better than I found them.
+		</p>
 
-				<h2>This site</h2>
+		<h2 id="site">This site</h2>
 
-				<p>
-					This website is deployed on AWS using S3, CloudFront, ACM, and Route 53, all managed
-					with Terraform and deployed via GitHub Actions with OIDC authentication. No long-lived keys,
-					no manual deploys, zero-trust CI/CD. The whole thing costs about $0.51/month.
-				</p>
+		<p>
+			I wrote about <a href="/writings/how-i-deployed-martinme-dev/">how I first deployed this site</a>
+			with Terraform. Today I manage S3, CloudFront, ACM and Route 53 with OpenTofu.
+			GitHub Actions deploys each change with short-lived AWS credentials through OIDC.
+		</p>
 
-				<p>
-					I count visits without cookies, trackers, or IP addresses, and the record is public:
-					<a href="/visits">when and where people read this site</a>.
-				</p>
+		<p>
+			I count visits without cookies, trackers, or IP addresses, and the record is public:
+			<a href="/visits/">when and where people read this site</a>.
+		</p>
 
-				<p>
-					Built with <a href="https://astro.build/" target="_blank" rel="noopener noreferrer">Astro</a>.
-					Source on <a href="https://github.com/martinme-dev/martinme.dev" target="_blank" rel="noopener noreferrer">GitHub</a>.
-				</p>
-			</div>
-		</main>
-		<Footer />
-	</body>
-</html>
+		<p>
+			Built with <a href="https://astro.build/" target="_blank" rel="noopener noreferrer">Astro</a>.
+			Source on <a href="https://github.com/martinme-dev/martinme.dev" target="_blank" rel="noopener noreferrer">GitHub</a>.
+		</p>
+		<p>Browse the <a href="/projects/">projects</a> or read the <a href="/llms.txt">site index in plain text</a>.</p>
+	</article>
+</Page>

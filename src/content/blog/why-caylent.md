@@ -1,8 +1,8 @@
 ---
 title: 'Why Caylent'
 description: 'What my first year at an AWS consulting company taught me, and why I think consulting is the most underrated way to grow as an engineer.'
-pubDate: 'Mar 19 2026'
-updatedDate: 'Dec 31 2026'
+pubDate: '2026-03-19'
+updatedDate: '2026-12-31'
 ---
 
 In my first year at [Caylent](https://caylent.com) I went from never having touched OpenSearch to helping migrate a data warehouse to a data lake on AWS. This post is about the place that made that possible, and why I think consulting is underrated.
@@ -29,7 +29,7 @@ When I'm stuck on a Lake Formation permission error, there's a senior engineer w
 
 ## What they invest
 
-A monthly AI tools budget: this site and the [Mexico cartogram](/cartogram) were built with it. A certification bounty. Guild channels for data, GenAI, DevOps, and architecture where people debate approaches daily. Transparent all-hands. A consulting fundamentals course that taught me building great infrastructure is necessary, and so is making the client confident that you're building it.
+A monthly AI tools budget: this site and the [Mexico cartogram](/cartogram/) were built with it. A certification bounty. Guild channels for data, GenAI, DevOps, and architecture where people debate approaches daily. Transparent all-hands. A consulting fundamentals course that taught me building great infrastructure is necessary, and so is making the client confident that you're building it.
 
 ## Thank you
 

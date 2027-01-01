@@ -51,6 +51,15 @@ class ShippedFiles(unittest.TestCase):
         cls.temporary = dict(zip(ids, cls.variables['values']['temporary']))
         cls.catalog = {v['id']: v for v in cls.variables['variables']}
 
+    def test_geometry_and_values_refer_to_the_same_tract_in_each_position(self):
+        geometry = json.loads((ASSETS / 'monterrey.topo.json').read_text(encoding='utf-8'))
+        ids = [g['properties']['id'] for g in geometry['objects']['tracts']['geometries']]
+        self.assertEqual(len(set(ids)), 2185)
+        self.assertEqual(ids, self.variables['ids'])
+        self.assertEqual([key[2:5] for key in ids], self.variables['tract_municipio'])
+        self.assertEqual([key[-4:] for key in ids], self.variables['tract_code'])
+        self.assertEqual(sum(self.variables['population']), self.metrics['shapes']['people']['total'])
+
     def test_each_expected_share_follows_from_inegis_counts(self):
         for key, (cells, empty, temporary) in TRACTS.items():
             total, interviewed, inhabited, uninhabited, occasional = cells
