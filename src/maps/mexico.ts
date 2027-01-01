@@ -8,13 +8,13 @@ import * as topojson from 'topojson-client';
 import { bordersByGroup, bounds, censusIndex, decodeArcs, densityPerKm2, polygonArea, ringsOf, stitch } from '../map-geometry';
 import { fitPlane } from '../map-plane';
 import { prepare, visiblePlaces, type Mesh, type Ring } from '../map-canvas';
-import topoUrl from '../assets/cartogram/mexico.topo.json?url';
+import { unpack, type CountryMap, type PackedMap } from '../map-pack';
+import mapUrl from '../assets/cartogram/mexico.packed.json?url';
 import { cartogram as quality } from '../assets/cartogram/metrics.json';
 import stateInfo from '../assets/cartogram/states.json';
 import variables from '../assets/cartogram/variables.json';
 
-type CountryFile = typeof import('../assets/cartogram/mexico.topo.json');
-type Municipio = CountryFile['objects']['municipios']['geometries'][number];
+type Municipio = CountryMap['objects']['municipios']['geometries'][number];
 type Region = {
 	id: string;
 	name: string;
@@ -83,7 +83,7 @@ function region(p: Municipio['properties'], indices: number[][], areaM2: number)
 }
 
 async function load() {
-	const topo = await mapData<CountryFile>(topoUrl);
+	const topo = unpack(await mapData<PackedMap>(mapUrl));
 	const places = topo.objects.municipios.geometries;
 	idIndex = censusIndex(variables.ids, places);
 	land = decodeArcs(topo);
@@ -96,13 +96,14 @@ async function load() {
 
 	// A state uses the same border numbers in both views. Merge them once on land.
 	const byState: Map<string, Municipio[]> = d3.group(places, (g: Municipio) => g.properties.state);
-	states = Array.from(byState, ([code, geoms]) => {
+	// A loop, not a callback: a callback would keep the whole file in memory for as long as the page is open.
+	for (const [code, geoms] of byState) {
 		const indices = topojson.mergeArcs(topo, geoms).arcs.flat();
-		return region({
+		states.push(region({
 			id: code, state: code, name: names[code].name,
 			population: d3.sum(geoms, (g: Municipio) => g.properties.population),
-		}, indices, areaOf(indices));
-	});
+		}, indices, areaOf(indices)));
+	}
 
 	const borders = bordersByGroup(places, (g) => g.properties.state);
 	const mesh = (indices: number[]): Mesh => ({ indices, screen: [] });

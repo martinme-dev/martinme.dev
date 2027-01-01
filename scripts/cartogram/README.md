@@ -2,6 +2,8 @@
 
 **Current maps.** Start with [the paired border calculation](paired/README.md). It checks both maps against local census files and builds into a new folder. The national and city cartograms share a solver. The housing page uses geographic borders and its own two tables.
 
+**What the page downloads.** `mexico.packed.json` holds the same numbers as `mexico.topo.json` in about half the download. [`src/map-pack.ts`](../../src/map-pack.ts) writes and rebuilds it. After the source changes, run `node scripts/cartogram/pack.ts`. `npm test` fails until the two agree.
+
 ## Source preparation and earlier engine
 
 The commands below document the earlier builds, including the original sources. Running the legacy scripts directly can replace the paired maps with different coordinates. Use a separate checkout for preparing inputs. The paired build needs the two cleaned land files, not the old cartogram executable.

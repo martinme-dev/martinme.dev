@@ -5,7 +5,7 @@ import CensusDownloads from './CensusDownloads.astro';
 import { border, language, mexico, monterrey } from '../navigation';
 import { alt, comparison, paras } from '../mexico-states';
 import metrics from '../assets/cartogram/metrics.json';
-import topoUrl from '../assets/cartogram/mexico.topo.json?url';
+import mapUrl from '../assets/cartogram/mexico.packed.json?url';
 
 const lang = language(Astro.url.pathname);
 const es = lang === 'es';
@@ -35,7 +35,7 @@ const description = es
 	imageAlt={imageAlt}
 	map={{ place: es ? 'México' : 'Mexico', published: es ? undefined : '2026-03-19' }}
 >
-	<link slot="head" rel="preload" as="fetch" href={topoUrl} crossorigin />
+	<link slot="head" rel="preload" as="fetch" href={mapUrl} crossorigin />
 	<MapExplorer
 		map="country"
 		title={name}
