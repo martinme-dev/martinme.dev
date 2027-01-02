@@ -5,6 +5,9 @@ export async function mapData<T>(url: string): Promise<T> {
 	return response.json();
 }
 
+// How both maps open: the land holds still, then turns into people slowly enough to follow. In milliseconds.
+export const OPENING = { hold: 1200, change: 1800 };
+
 export function mapReady() {
 	document.getElementById('loading')!.remove();
 	document.getElementById('map-base')!.tabIndex = 0;

@@ -1,6 +1,6 @@
 import * as d3 from 'd3';
 import { countScale, NO_DATA, rateScale } from '../map-colors';
-import { areaNote, fold, mapData, mapReady, mapFailed, measureNote, placeAtInterpolated, placeSearch, showTooltip, setPressed, formatValue, textElement } from '../cartogram-ui';
+import { areaNote, fold, mapData, mapReady, mapFailed, measureNote, placeAtInterpolated, placeSearch, showTooltip, setPressed, formatValue, textElement, OPENING } from '../cartogram-ui';
 import { interpolateSelection, locateSelection, mapZoom, outlineSelection, zoomLimits } from '../map-zoom';
 import { comparisonChart } from '../comparison-chart';
 import { mapLinks, parseCountryMorph, writeCountryMorph } from '../map-links';
@@ -121,7 +121,7 @@ async function load() {
 	renderSelection();
 	mapReady();
 	if (selected) zoomTo(selected, 0);
-	else if (initialStep === null && view === 'cartogram' && !reducedMotion) morphTo(1, 600);
+	else if (initialStep === null && view === 'cartogram' && !reducedMotion) morphTo(1, OPENING.hold, OPENING.change);
 }
 
 // Fit both maps to the canvas and convert every vertex to screen space once.
@@ -218,7 +218,7 @@ function drawHover() {
 	if (selected && !timer) locateSelection(ctx, framing(selected, t).box, zoomT.k);
 }
 
-function morphTo(target: number, delay = 0) {
+function morphTo(target: number, delay = 0, length = MORPH_MS) {
 	timer?.stop();
 	timer = null;
 	manualStep = false;
@@ -234,7 +234,7 @@ function morphTo(target: number, delay = 0) {
 		return;
 	}
 	const follow = zoom.follow(focus);
-	const duration = MORPH_MS * Math.abs(target - from);
+	const duration = length * Math.abs(target - from);
 	timer = d3.timer((elapsed) => {
 		const k = Math.min(1, elapsed / duration);
 		const progress = d3.easeCubicInOut(k);

@@ -1,6 +1,6 @@
 import * as d3 from 'd3';
 import { countScale, NO_DATA, rateScale } from '../map-colors';
-import { areaNote, findTracts, fold, mapData, mapReady, mapFailed, measureNote, placeAtInterpolated, placeSearch, showTooltip, setPressed, formatValue, textElement } from '../cartogram-ui';
+import { areaNote, findTracts, fold, mapData, mapReady, mapFailed, measureNote, placeAtInterpolated, placeSearch, showTooltip, setPressed, formatValue, textElement, OPENING } from '../cartogram-ui';
 import { interpolateBoxes, interpolateSelection, locateSelection, mapZoom, nextSegment, outlineSelection, zoomLimits } from '../map-zoom';
 import { mapLinks, parseCityMorph, writeCityMorph } from '../map-links';
 import { homesReadout } from '../empty-homes';
@@ -130,7 +130,7 @@ async function load() {
 		syncSlider();
 		draw();
 	} else if (targetShape === 'land' || selected || selectedMun || reducedMotion) showShape(targetShape);
-	else morphTo(targetShape, 700);
+	else morphTo(targetShape, OPENING.hold, OPENING.change);
 	renderLegend();
 	renderSelection();
 	syncURL();
@@ -536,7 +536,7 @@ function showShape(shape: string) {
 	draw();
 }
 
-function morphTo(shape: string, delay = 0) {
+function morphTo(shape: string, delay = 0, length = MORPH_MS) {
 	const settled = (t === 1 && shape === to) || (t === 0 && shape === from);
 	if (!shapeNames.includes(shape) || (settled && shape === targetShape)) return;
 	timer?.stop();
@@ -553,16 +553,16 @@ function morphTo(shape: string, delay = 0) {
 		if (zoomT.k > 1) zoomToSelection(0);
 		return;
 	}
-	startSegment(delay);
+	startSegment(delay, length);
 }
 
-function startSegment(delay = 0) {
+function startSegment(delay = 0, length = MORPH_MS) {
 	({ from, to, t } = nextSegment(from, to, t, targetShape));
 	if (from === to) return showShape(to);
 	syncSlider();
 	const follow = zoom.follow(zoomT.k > 1 ? framing(to) : null);
 	const start = t;
-	const duration = Math.max(1, (1 - start) * (to === targetShape ? MORPH_MS : 420));
+	const duration = Math.max(1, (1 - start) * (to === targetShape ? length : 420));
 	timer = d3.timer((elapsed) => {
 		const k = Math.min(1, elapsed / duration);
 		const progress = d3.easeCubicInOut(k);
